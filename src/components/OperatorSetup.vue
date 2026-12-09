@@ -10,6 +10,7 @@ import {
   removeStop,
   renameStop,
   setChildActive,
+  setRouteSchedule,
   updateChild,
   updateRoute,
   type Direction,
@@ -87,23 +88,31 @@ function startEditRoute() {
   if (!selectedRoute.value) return;
   editRouteName.value = selectedRoute.value.name;
   editRouteDirection.value = selectedRoute.value.direction;
+  editDeparture.value = selectedRoute.value.departureTime ?? '';
+  editCutoff.value = selectedRoute.value.cutoffMinutes ?? 30;
   editingRoute.value = true;
   confirmRemoveRoute.value = false;
 }
 
+const editDeparture = ref('');
+const editCutoff = ref<number | string>(30);
+
 function onSaveRoute() {
   if (!selectedRoute.value) return;
-  if (
-    apply(
-      updateRoute(setup.value, selectedRoute.value.id, {
-        name: editRouteName.value,
-        direction: editRouteDirection.value
-      }),
-      'Route saved.'
-    )
-  ) {
-    editingRoute.value = false;
+  const renamed = updateRoute(setup.value, selectedRoute.value.id, {
+    name: editRouteName.value,
+    direction: editRouteDirection.value
+  });
+  if (!renamed.ok) {
+    apply(renamed, '');
+    return;
   }
+  const cutoff = editCutoff.value === '' ? Number.NaN : Number(editCutoff.value);
+  const scheduled = setRouteSchedule(renamed.value, selectedRoute.value.id, {
+    departureTime: editDeparture.value,
+    cutoffMinutes: cutoff
+  });
+  if (apply(scheduled, 'Route saved.')) editingRoute.value = false;
 }
 
 function onRemoveRoute() {
@@ -339,6 +348,13 @@ function onToggleActive(childId: string, active: boolean) {
       <section class="card" aria-labelledby="route-detail-title" data-testid="route-detail">
         <h2 id="route-detail-title">{{ selectedRoute.name }}</h2>
         <p class="muted">{{ DIRECTION_LABEL[selectedRoute.direction] }}</p>
+        <p class="muted" data-testid="route-schedule">
+          <template v-if="selectedRoute.departureTime">
+            Departs {{ selectedRoute.departureTime }} · parent cut-off
+            {{ selectedRoute.cutoffMinutes ?? 30 }} min before
+          </template>
+          <template v-else>No scheduled departure</template>
+        </p>
 
         <div v-if="!editingRoute" class="row">
           <button type="button" class="btn" data-testid="edit-route" @click="startEditRoute">
@@ -392,6 +408,25 @@ function onToggleActive(childId: string, active: boolean) {
               <option value="to_school">{{ DIRECTION_LABEL.to_school }}</option>
               <option value="to_home">{{ DIRECTION_LABEL.to_home }}</option>
             </select>
+          </div>
+          <div class="field">
+            <label for="edit-route-departure">Scheduled departure (Malaysia time)</label>
+            <input id="edit-route-departure" v-model="editDeparture" type="time" />
+            <p class="muted">Leave empty if the route has no fixed departure.</p>
+          </div>
+          <div class="field">
+            <label for="edit-route-cutoff"
+              >Parent "not riding" cut-off (minutes before departure)</label
+            >
+            <input
+              id="edit-route-cutoff"
+              v-model="editCutoff"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              max="240"
+              step="1"
+            />
           </div>
           <div class="row">
             <button type="submit" class="btn btn--primary" data-testid="save-route">

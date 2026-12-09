@@ -7,7 +7,7 @@ ended while any child is still marked on board** ("no child left on the van").
 > **Synthetic data only.** Names such as "Aiman (demo)" and "Taman Contoh" are made up. The project does
 > not collect real children's data. No payments, no GPS tracking, no SMS/WhatsApp sending.
 
-Status: increment 3b (driver screen + operator setup; on-device persistence in IndexedDB; installable, works offline; Playwright e2e + axe in CI).
+Status: increment 3c (driver, parent and operator setup screens; parent "not riding today" with a cut-off; on-device persistence in IndexedDB; installable, works offline; Playwright e2e + axe in CI).
 
 ## Why
 
@@ -103,6 +103,25 @@ only). All changes go through pure domain rules in `src/domain/setup.ts`:
 | ----------------------------------------------- | ------------------------------------------------- |
 | ![Operator setup at 390 px](docs/setup-390.png) | ![Operator setup at 1280 px](docs/setup-1280.png) |
 
+## Parent "not riding today" and the cut-off (increment 3c)
+
+The **Parent** tab shows the trip status (not started / on the way / ended) and each child's state, with a
+**Not riding today** button per child. The operator can give a route a scheduled departure (HH:MM, Malaysia time) and a
+cut-off in minutes before departure (default 30). A trip keeps a snapshot of that schedule. Domain rules in
+`src/domain/parent.ts`:
+
+- **Before the cut-off**: the child becomes `not_riding` in the roll call; the driver sees "Not riding (parent)".
+- **At or after the cut-off**: the message is stored as a **notice** (`trip.parentNotices`) and the roll call is not
+  changed. The driver screen shows "Parent notice after the cut-off: … The list was not changed; check at the stop."
+- A route without a departure time has no cut-off: the notice changes the list until the trip ends.
+- Refused when the trip has ended, or when the child is already on board or dropped off. Instants are compared as
+  points in time, so a UTC time equal to the cut-off counts as late.
+- Notices and the schedule are saved on the device with the trip (validated on load).
+
+| Parent screen, 390 px                           | Driver screen with a late parent notice, 390 px                                |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| ![Parent screen at 390 px](docs/parent-390.png) | ![Driver screen showing a late parent notice](docs/driver-late-notice-390.png) |
+
 ## Browser tests (Playwright + axe)
 
 `npm run e2e` builds the app, serves the production build and runs Playwright in Chromium at 390 px and 1280 px:
@@ -128,7 +147,7 @@ npm run e2e          # Playwright + axe browser tests (needs: npx playwright ins
 1. ✅ Core domain: routes, stops, children, trips, roll-call events, end-of-trip rule, unit + property tests.
 2. ✅ Driver screen (mobile-first): today's trip, big tap targets per child, "End trip" refused with the list of children still on board.
 3. ✅ 3a On-device persistence (IndexedDB) + offline app shell. ✅ 3b Operator setup (routes, stops in order, children).
-4. Parent "not riding today" with a cut-off time; parent trip status.
+4. ✅ Parent "not riding today" with a cut-off time; parent trip status.
 5. EN / BM / 简体中文.
 
 ## License

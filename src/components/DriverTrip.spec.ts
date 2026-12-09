@@ -5,7 +5,7 @@ import DriverTrip from './DriverTrip.vue';
 import { demoRouteValue, demoTrip } from '../demo/demoData';
 
 const stopNames = Object.fromEntries(demoRouteValue.stops.map((s) => [s.id, s.name]));
-import { endTrip, markNotRiding, startTrip, type Trip } from '../domain';
+import { endTrip, markNotRiding, parentNotRiding, startTrip, type Trip } from '../domain';
 
 const NOW = '2026-12-10T06:35:00+08:00';
 
@@ -179,5 +179,19 @@ describe('driver screen: change events and reset target', () => {
     expect(w.find('[data-testid="trip-status"]').text()).toBe('Not started');
     const events = w.emitted('change') as [Trip][];
     expect(events.at(-1)?.[0]).toEqual(fresh);
+  });
+});
+
+describe('driver screen: late parent notices', () => {
+  it('shows a late parent notice without changing the child state', () => {
+    const running = startTrip(demoTrip(), '2026-12-10T06:30:00+08:00');
+    if (!running.ok) throw new Error(running.error.message);
+    const late = parentNotRiding(running.value, 'c3', '2026-12-10T06:20:00+08:00');
+    if (!late.ok) throw new Error(late.error.message);
+    expect(late.value.outcome).toBe('late_notice');
+    const w = mountTrip(late.value.trip);
+    const panel = w.find('[data-testid="late-notices"]');
+    expect(panel.text()).toContain('Bala (demo): parent says not riding today (sent 06:20)');
+    expect(state(w, 'Bala (demo)')).toBe('Expected');
   });
 });

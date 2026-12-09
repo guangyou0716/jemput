@@ -50,3 +50,17 @@ test('axe WCAG 2.2 AA: operator setup (view, edit forms, validation error)', asy
   await expectNoViolations(page, 'setup validation error');
   await expectNoHorizontalOverflow(page);
 });
+
+test('axe WCAG 2.2 AA: parent screen (before and after a late notice)', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T06:10:00+08:00'));
+  await page.goto('./');
+  await page.getByTestId('tab-parent').click();
+  await expect(page.getByRole('heading', { name: /^Parent/ })).toBeVisible();
+  await expectNoViolations(page, 'parent');
+  await page.getByRole('button', { name: 'Not riding today: Bala (demo)' }).click();
+  await expectNoViolations(page, 'parent late notice');
+  await page.getByTestId('tab-driver').click();
+  await expect(page.getByTestId('late-notices')).toBeVisible();
+  await expectNoViolations(page, 'driver with late notice');
+  await expectNoHorizontalOverflow(page);
+});

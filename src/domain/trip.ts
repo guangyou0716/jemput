@@ -74,7 +74,11 @@ export function planTrip(input: PlanTripInput): Result<Trip> {
     date: input.date,
     status: 'planned',
     roster,
-    events: []
+    events: [],
+    ...(input.route.departureTime !== undefined
+      ? { departureTime: input.route.departureTime }
+      : {}),
+    ...(input.route.cutoffMinutes !== undefined ? { cutoffMinutes: input.route.cutoffMinutes } : {})
   });
 }
 

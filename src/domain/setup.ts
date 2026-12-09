@@ -1,5 +1,6 @@
 import { err, ok, type DomainErrorCode, type Result } from './errors';
 import type { Child, Direction, Route, Stop } from './model';
+import { isClockTime, isCutoffMinutes, MAX_CUTOFF_MINUTES } from './parent';
 
 /**
  * Operator setup: the routes (with ordered stops) and the children assigned to them.
@@ -83,6 +84,44 @@ export function updateRoute(
   return ok(
     replaceRoute(setup, { ...found.value, name: name.value, direction: changes.direction })
   );
+}
+
+export interface ScheduleInput {
+  /** HH:MM Malaysia time, or '' / null for no scheduled departure. */
+  readonly departureTime: string | null;
+  readonly cutoffMinutes: number;
+}
+
+/**
+ * Sets the route's scheduled departure and the parent's "not riding" cut-off (minutes before
+ * departure). Applies to trips planned from now on; existing trips keep their snapshot.
+ */
+export function setRouteSchedule(
+  setup: Setup,
+  routeId: string,
+  input: ScheduleInput
+): Result<Setup> {
+  const found = findRoute(setup, routeId);
+  if (!found.ok) return found;
+  const departure = input.departureTime === null ? '' : input.departureTime.trim();
+  if (departure !== '' && !isClockTime(departure)) {
+    return err('invalid_time', 'Departure time must be a 24-hour time HH:MM.');
+  }
+  if (!isCutoffMinutes(input.cutoffMinutes)) {
+    return err(
+      'invalid_time',
+      `The cut-off must be a whole number of minutes from 0 to ${MAX_CUTOFF_MINUTES}.`
+    );
+  }
+  const route: Route = {
+    id: found.value.id,
+    name: found.value.name,
+    direction: found.value.direction,
+    stops: found.value.stops,
+    ...(departure === '' ? {} : { departureTime: departure }),
+    cutoffMinutes: input.cutoffMinutes
+  };
+  return ok(replaceRoute(setup, route));
 }
 
 /** Removes a route. Refused while any child (active or not) is assigned to it. */

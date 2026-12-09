@@ -156,8 +156,9 @@ function onPlanNext(routeId: string, date: string) {
         {{ trip.routeName }}
       </h1>
       <p class="trip__meta">
-        <time :datetime="trip.date" data-testid="trip-date">{{ formatDate(trip.date) }}</time>
-        <span v-if="trip.date === today" data-testid="trip-today"> {{ t('date.today') }}</span>
+        <time :datetime="trip.date" data-testid="trip-date">{{ formatDate(trip.date) }}</time>{{
+          ' '
+        }}<span v-if="trip.date === today" data-testid="trip-today">{{ t('date.today') }}</span>
         ·
         <span class="pill" :data-status="trip.status" data-testid="trip-status">{{
           t(`status.${trip.status}`)

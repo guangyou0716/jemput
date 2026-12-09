@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import {
   childStates,
+  childTimeline,
   parentNoticesFor,
   parentNotRiding,
   tripCutoff,
@@ -37,6 +38,10 @@ const messageKind = ref<'error' | 'info'>('info');
 const clock = () => (props.now ? props.now() : new Date().toISOString());
 const states = computed(() => childStates(trip.value));
 const cutoff = computed(() => tripCutoff(trip.value));
+/** Each child's timeline (trip start, roll-call times, trip end), derived from the event log. */
+const timelines = computed(
+  () => new Map(trip.value.roster.map((r) => [r.childId, childTimeline(trip.value, r.childId)]))
+);
 
 const cutoffText = computed(() => {
   const c = cutoff.value;
@@ -93,10 +98,10 @@ function onNotRiding(childId: string) {
       <p class="muted">
         <time :datetime="trip.date" data-testid="parent-trip-date">{{
           formatDate(trip.date)
-        }}</time>
-        <span v-if="today !== undefined && trip.date === today" data-testid="parent-trip-today">
-          {{ t('date.today') }}</span
-        >
+        }}</time>{{ ' '
+        }}<span v-if="today !== undefined && trip.date === today" data-testid="parent-trip-today">{{
+          t('date.today')
+        }}</span>
         ·
         <span class="pill" :data-status="trip.status" data-testid="parent-trip-status">{{
           t(`parent.status.${trip.status}`)
@@ -132,6 +137,17 @@ function onNotRiding(childId: string) {
             {{ t('parent.late_sent', { time: hhmm(latestNotice(c.childId)!.at) }) }}
           </span>
         </div>
+        <ol
+          v-if="timelines.get(c.childId)?.length"
+          class="timeline"
+          :aria-label="t('parent.timeline', { name: c.name })"
+          data-testid="parent-timeline"
+        >
+          <li v-for="(e, i) in timelines.get(c.childId)" :key="i" :data-kind="e.kind">
+            <time :datetime="e.at">{{ hhmm(e.at) }}</time>{{ ' ' }}
+            <span>{{ t(`parent.event.${e.kind}`) }}</span>
+          </li>
+        </ol>
         <button
           v-if="trip.status !== 'ended'"
           type="button"
@@ -200,6 +216,36 @@ h1 {
 .child__name {
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.timeline {
+  order: 3;
+  flex: 1 0 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0.4rem 0 0 0.6rem;
+  border-left: 3px solid #d1d5db;
+  font-size: 0.9rem;
+  color: #374151;
+}
+.timeline li {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.timeline time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.timeline span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.timeline li[data-kind='boarded'] time {
+  color: #0f766e;
+}
+.timeline li[data-kind='dropped_off'] time {
+  color: #1d4ed8;
 }
 .late {
   color: #92400e;

@@ -3,7 +3,8 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import ParentTrip from './ParentTrip.vue';
 import { demoRouteValue, demoTrip } from '../demo/demoData';
-import { board, startTrip, type Trip } from '../domain';
+import { board, dropOff, endTrip, markAbsent, startTrip, undoLast, type Trip } from '../domain';
+import { setLocale } from '../i18n';
 
 const stopNames = Object.fromEntries(demoRouteValue.stops.map((s) => [s.id, s.name]));
 
@@ -59,5 +60,75 @@ describe('parent screen', () => {
     expect(w.find('[data-testid="parent-message"]').attributes('role')).toBe('alert');
     expect(w.find('[data-testid="parent-message"]').text()).toContain('already on board');
     expect(w.emitted('change')).toBeUndefined();
+  });
+});
+
+describe('parent screen: trip timeline', () => {
+  const at = (hhmm: string) => `2026-12-10T${hhmm}:00+08:00`;
+  function ridden(): Trip {
+    const steps: ((t: Trip) => ReturnType<typeof startTrip>)[] = [
+      (t) => startTrip(t, at('06:30')),
+      (t) => board(t, 'c1', at('06:34')),
+      (t) => board(t, 'c3', at('06:36')),
+      (t) => undoLast(t, 'c3', at('06:37')),
+      (t) => markAbsent(t, 'c3', at('06:38')),
+      (t) => dropOff(t, 'c1', at('07:05')),
+      (t) => endTrip(t, at('07:12'))
+    ];
+    let t = demoTrip('2026-12-10');
+    for (const step of steps) {
+      const r = step(t);
+      if (!r.ok) throw new Error(r.error.message);
+      t = r.value;
+    }
+    return t;
+  }
+  const lines = (w: ReturnType<typeof mountParent>, id: string) =>
+    w
+      .find(`[data-testid="parent-child-${id}"]`)
+      .findAll('[data-testid="parent-timeline"] li')
+      .map((li) => li.text().replace(/\s+/g, ' '));
+
+  it('shows no timeline before anything happened', () => {
+    const w = mountParent(at('05:00'));
+    expect(w.find('[data-testid="parent-timeline"]').exists()).toBe(false);
+  });
+
+  it('shows boarded / dropped-off / absent times in Malaysia time, undone events left out', () => {
+    const w = mountParent(at('07:20'), ridden());
+    expect(lines(w, 'c1')).toEqual([
+      '06:30 Trip started',
+      '06:34 Boarded the van',
+      '07:05 Dropped off',
+      '07:12 Trip ended'
+    ]);
+    expect(lines(w, 'c3')).toEqual([
+      '06:30 Trip started',
+      '06:38 Marked absent by the driver',
+      '07:12 Trip ended'
+    ]);
+    const list = w.find('[data-testid="parent-child-c1"] [data-testid="parent-timeline"]');
+    expect(list.element.tagName).toBe('OL');
+    expect(list.attributes('aria-label')).toBe('What happened: Aiman (demo)');
+    expect(list.find('time').attributes('datetime')).toBe(at('06:30'));
+  });
+
+  it('follows the trip passed in (a new roll call shows up) and the language', async () => {
+    const started = startTrip(demoTrip('2026-12-10'), at('06:30'));
+    if (!started.ok) throw new Error(started.error.message);
+    const w = mountParent(at('06:40'), started.value);
+    expect(lines(w, 'c2')).toEqual(['06:30 Trip started']);
+    const boarded = board(started.value, 'c2', at('06:41'));
+    if (!boarded.ok) throw new Error(boarded.error.message);
+    await w.setProps({ trip: boarded.value });
+    expect(lines(w, 'c2')).toEqual(['06:30 Trip started', '06:41 Boarded the van']);
+    setLocale('ms');
+    await w.vm.$nextTick();
+    expect(lines(w, 'c2')).toEqual(['06:30 Perjalanan bermula', '06:41 Naik van']);
+    setLocale('zh');
+    await w.vm.$nextTick();
+    expect(lines(w, 'c2')).toEqual(['06:30 行程开始', '06:41 已上车']);
+    setLocale('en');
+    localStorage.clear();
   });
 });

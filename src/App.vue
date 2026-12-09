@@ -2,10 +2,19 @@
 import DriverTrip from './components/DriverTrip.vue';
 import OperatorSetup from './components/OperatorSetup.vue';
 import ParentTrip from './components/ParentTrip.vue';
+import TripHistory from './components/TripHistory.vue';
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { demoSetup, demoTrip } from './demo/demoData';
 import { createBrowserStore, Persistence } from './storage';
-import { canReplan, mytDate, planNextTrip, type Setup, type Trip } from './domain';
+import {
+  archiveTrip,
+  canReplan,
+  mytDate,
+  planNextTrip,
+  sameRecordedTrip,
+  type Setup,
+  type Trip
+} from './domain';
 import {
   applyDocumentLocale,
   HTML_LANG,
@@ -29,6 +38,8 @@ const view = ref<View>('driver');
 const today = ref(mytDate(Date.now()));
 const setup = shallowRef<Setup>(demoSetup());
 const trip = shallowRef<Trip>(demoTrip(today.value));
+/** Past (ended) trips, newest first, kept on the device and shown read-only. */
+const history = shallowRef<readonly Trip[]>([]);
 /** The notice is kept as a function so it is shown in the language chosen later. */
 const notice = shallowRef<(() => string) | null>(null);
 const noticeText = computed(() => notice.value?.() ?? '');
@@ -40,6 +51,7 @@ onMounted(async () => {
   if (result.status === 'loaded') {
     trip.value = result.snapshot.trip;
     setup.value = result.snapshot.setup;
+    history.value = result.snapshot.history;
     moveUntouchedTripToToday();
   } else if (result.status === 'recovered') {
     const r = result;
@@ -56,7 +68,11 @@ onMounted(async () => {
 function onPageHide() {
   // Best effort: start writing the latest data when the page is hidden or closed.
   // Not before the saved data was loaded: the in-memory data is still the demo data then.
-  if (loaded.value && dirty) void persistence.save({ setup: setup.value, trip: trip.value });
+  if (loaded.value && dirty) void persistence.save(snapshot());
+}
+
+function snapshot() {
+  return { setup: setup.value, trip: trip.value, history: history.value };
 }
 
 onMounted(() => window.addEventListener('pagehide', onPageHide));
@@ -66,7 +82,7 @@ let dirty = false;
 
 async function save() {
   dirty = true;
-  const saved = await persistence.save({ setup: setup.value, trip: trip.value });
+  const saved = await persistence.save(snapshot());
   if (!saved && persistence.canSave) {
     notice.value = () => t('app.save_failed');
   }
@@ -92,14 +108,22 @@ function moveUntouchedTripToToday() {
   if (moved.ok) trip.value = moved.value;
 }
 
-async function onTripChange(next: Trip) {
+/**
+ * Replaces the current trip. When an ended trip is replaced by the next one, it is kept in the
+ * history (archiveTrip ignores trips that have not ended, e.g. a planned trip moved to another day).
+ */
+async function replaceTrip(next: Trip) {
+  if (!sameRecordedTrip(trip.value, next)) history.value = archiveTrip(history.value, trip.value);
   trip.value = next;
   await save();
 }
 
+async function onTripChange(next: Trip) {
+  await replaceTrip(next);
+}
+
 async function onParentChange(next: Trip) {
-  trip.value = next;
-  await save();
+  await replaceTrip(next);
 }
 
 async function onSetupChange(next: Setup) {
@@ -179,6 +203,7 @@ async function onSetupChange(next: Setup) {
         @change="onParentChange"
       />
       <OperatorSetup v-else :setup="setup" @change="onSetupChange" />
+      <TripHistory v-if="view !== 'setup'" :history="history" :stop-names="stopNames" />
     </template>
     <p v-else role="status" data-testid="loading">{{ t('app.loading') }}</p>
   </main>

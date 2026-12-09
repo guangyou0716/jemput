@@ -74,8 +74,9 @@ Every change to the trip (start, roll call, undo, end, next trip) is saved on th
 key-value storage adapter (`src/storage`). After a reload, or when the app is reopened, the driver sees the same trip
 with the same roll call.
 
-- The stored document carries a `schemaVersion` (currently 2: setup + trip). Older formats are migrated step by step
-  (format 1 stored only the trip; it is loaded with the demo setup); data written
+- The stored document carries a `schemaVersion` (currently 3: setup + trip + past trips). Older formats are migrated
+  step by step (format 1 stored only the trip; it is loaded with the demo setup; format 2 had no past trips, so the
+  history starts empty); data written
   by a **newer** format is not used.
 - Stored data is validated before use (trip fields, calendar dates, ISO instants with a zone, roster children unique,
   event sequence numbers strictly increasing). Unknown extra fields are dropped.
@@ -164,6 +165,15 @@ the append-only roll-call log (`childTimeline` in `src/domain/timeline.ts`); an 
 event from the timeline exactly as it does from the roll call. Shown in EN / BM / 简体中文, as an ordered list
 (`<ol>`, one `<time datetime>` per line).
 
+## Past trips (increment 8)
+
+When the driver plans the next trip after a trip has **ended**, the ended trip is kept on the device as a past trip.
+**Past trips** are listed under the Driver and Parent screens, newest first (by trip date, then end time), each with
+its date, route and counts; opening one shows the start and end times and every child's final state with the
+boarded / dropped-off / absent times. Past trips are **read only**. At most 30 are kept (`HISTORY_LIMIT` in
+`src/domain/history.ts`); the oldest is dropped when a new one is added. A planned trip that only moved to another
+route or date is not kept (nothing was recorded on it). Two runs of the same route on the same day are both kept.
+
 ## Browser tests (Playwright + axe)
 
 `npm run e2e` builds the app, serves the production build and runs Playwright in Chromium at 390 px and 1280 px:
@@ -208,6 +218,7 @@ npm run e2e          # Playwright + axe browser tests (needs: npx playwright ins
 6. ✅ Browser-only demo on Cloudflare Workers static assets.
 7. ✅ Today's trip (Malaysia time), driver picks route and date for the next trip, dates shown per language.
 8. ✅ Parent trip timeline (boarded / dropped-off / absent times).
+9. ✅ Past trips kept on the device (read only, latest 30; storage format 3 with migration from format 2).
 
 ## License
 

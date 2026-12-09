@@ -1,5 +1,7 @@
 import {
+  HISTORY_LIMIT,
   isCalendarDate,
+  normalizeHistory,
   isInstant,
   type Child,
   type Direction,
@@ -20,8 +22,9 @@ import type { KeyValueStore } from './kv';
 /**
  * Version of the stored document format. Bump it when the shape changes and add a migration below.
  * 1: { trip } (increment 3a). 2: { setup: { routes, children }, trip } (increment 3b).
+ * 3: { setup, trip, history: Trip[] } (increment 8: past trips, newest first).
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const SNAPSHOT_KEY = 'snapshot';
 
 /** Everything the app keeps on the device. */
@@ -29,6 +32,11 @@ export interface Snapshot {
   /** Routes (with ordered stops) and children managed on the operator setup screen. */
   readonly setup: Setup;
   readonly trip: Trip;
+  /**
+   * Past (ended) trips, newest first, at most `HISTORY_LIMIT`. Read-only: nothing changes them
+   * after they are archived.
+   */
+  readonly history: readonly Trip[];
 }
 
 interface StoredDocument {
@@ -255,11 +263,24 @@ function parseSetup(v: unknown): Setup | null {
   return { routes, children };
 }
 
-function parseV2(data: unknown): Snapshot | null {
+/** Past trips: every entry must be a valid ended trip. Stored order and size are normalised. */
+function parseHistory(v: unknown): Trip[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: Trip[] = [];
+  for (const h of v) {
+    const trip = parseTrip(h);
+    if (!trip || trip.status !== 'ended') return null;
+    out.push(trip);
+  }
+  return normalizeHistory(out, HISTORY_LIMIT);
+}
+
+function parseCurrent(data: unknown): Snapshot | null {
   if (!isRecord(data)) return null;
   const trip = parseTrip(data.trip);
   const setup = parseSetup(data.setup);
-  return trip && setup ? { setup, trip } : null;
+  const history = parseHistory(data.history);
+  return trip && setup && history ? { setup, trip, history } : null;
 }
 
 export interface Defaults {
@@ -268,10 +289,11 @@ export interface Defaults {
 
 /**
  * Migrations from version N to N + 1, keyed by N. Version 1 stored only the trip; the setup it
- * belonged to is the demo setup.
+ * belonged to is the demo setup. Version 2 had no past trips: the history starts empty.
  */
 const MIGRATIONS: Record<number, (data: unknown, defaults: Defaults) => unknown> = {
-  1: (data, defaults) => (isRecord(data) ? { setup: defaults.setup, trip: data.trip } : data)
+  1: (data, defaults) => (isRecord(data) ? { setup: defaults.setup, trip: data.trip } : data),
+  2: (data) => (isRecord(data) ? { setup: data.setup, trip: data.trip, history: [] } : data)
 };
 
 export function parseStored(raw: string, defaults: Defaults): ParseOutcome {
@@ -327,7 +349,7 @@ export function parseStored(raw: string, defaults: Defaults): ParseOutcome {
     data = migrate(data, defaults);
     version += 1;
   }
-  const snapshot = parseV2(data);
+  const snapshot = parseCurrent(data);
   if (!snapshot) {
     return { ok: false, reason: 'corrupt', message: 'Saved data is damaged.', key: 'damaged' };
   }
@@ -337,7 +359,7 @@ export function parseStored(raw: string, defaults: Defaults): ParseOutcome {
 export function serialize(snapshot: Snapshot): string {
   const doc: StoredDocument = {
     schemaVersion: SCHEMA_VERSION,
-    data: { setup: snapshot.setup, trip: snapshot.trip }
+    data: { setup: snapshot.setup, trip: snapshot.trip, history: snapshot.history }
   };
   return JSON.stringify(doc);
 }

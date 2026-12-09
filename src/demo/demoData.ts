@@ -15,7 +15,8 @@ function demoRoute(): Route {
     ]
   });
   if (!r.ok) throw new Error(r.error.message);
-  return r.value;
+  // Demo schedule: departs 06:30, parents' cut-off 30 minutes before (06:00).
+  return { ...r.value, departureTime: '06:30', cutoffMinutes: 30 };
 }
 
 export const demoRouteValue = demoRoute();

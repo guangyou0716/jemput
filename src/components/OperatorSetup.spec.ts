@@ -164,3 +164,31 @@ describe('operator setup screen', () => {
     expect(JSON.stringify(initial)).toBe(before);
   });
 });
+
+describe('operator setup: route schedule', () => {
+  it('shows the demo schedule and saves a new departure and cut-off', async () => {
+    const w = mountSetup();
+    expect(w.find('[data-testid="route-schedule"]').text()).toContain('Departs 06:30');
+    await w.find('[data-testid="edit-route"]').trigger('click');
+    await setInput(w, '#edit-route-departure', '07:00');
+    await setInput(w, '#edit-route-cutoff', '45');
+    await w.find('[data-testid="save-route"]').trigger('submit');
+    expect(lastSetup(w).routes[0]).toMatchObject({ departureTime: '07:00', cutoffMinutes: 45 });
+    expect(w.find('[data-testid="route-schedule"]').text()).toContain(
+      'Departs 07:00 · parent cut-off 45 min before'
+    );
+  });
+
+  it('clearing the departure removes the schedule; an invalid cut-off is refused', async () => {
+    const w = mountSetup();
+    await w.find('[data-testid="edit-route"]').trigger('click');
+    await setInput(w, '#edit-route-departure', '');
+    await w.find('[data-testid="save-route"]').trigger('submit');
+    expect(lastSetup(w).routes[0]!.departureTime).toBeUndefined();
+
+    await w.find('[data-testid="edit-route"]').trigger('click');
+    await setInput(w, '#edit-route-cutoff', '2.5');
+    await w.find('[data-testid="save-route"]').trigger('submit');
+    expect(w.find('[data-testid="setup-message"]').text()).toContain('whole number of minutes');
+  });
+});

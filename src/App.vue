@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import DriverTrip from './components/DriverTrip.vue';
 import OperatorSetup from './components/OperatorSetup.vue';
+import ParentTrip from './components/ParentTrip.vue';
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { demoSetup, demoTrip } from './demo/demoData';
 import { createBrowserStore, Persistence } from './storage';
 import { planTrip, type Setup, type Trip } from './domain';
 
-type View = 'driver' | 'setup';
+type View = 'driver' | 'parent' | 'setup';
 
 const { store, persistent } = createBrowserStore();
 const persistence = new Persistence(store, { setup: demoSetup() });
@@ -82,6 +83,11 @@ async function onTripChange(next: Trip) {
   await save();
 }
 
+async function onParentChange(next: Trip) {
+  trip.value = next;
+  await save();
+}
+
 async function onSetupChange(next: Setup) {
   setup.value = next;
   await save();
@@ -104,6 +110,15 @@ async function onSetupChange(next: Setup) {
       <button
         type="button"
         class="tab"
+        :aria-current="view === 'parent' ? 'page' : undefined"
+        data-testid="tab-parent"
+        @click="view = 'parent'"
+      >
+        Parent
+      </button>
+      <button
+        type="button"
+        class="tab"
         :aria-current="view === 'setup' ? 'page' : undefined"
         data-testid="tab-setup"
         @click="view = 'setup'"
@@ -119,6 +134,12 @@ async function onSetupChange(next: Setup) {
         :stop-names="stopNames"
         :reset-trip="resetTrip"
         @change="onTripChange"
+      />
+      <ParentTrip
+        v-else-if="view === 'parent'"
+        :trip="trip"
+        :stop-names="stopNames"
+        @change="onParentChange"
       />
       <OperatorSetup v-else :setup="setup" @change="onSetupChange" />
     </template>

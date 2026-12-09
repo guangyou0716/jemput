@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
-import { board, markAbsent, startTrip, type Setup } from '../domain';
+import { board, markAbsent, parentNotRiding, startTrip, type Setup } from '../domain';
 import { demoSetup, demoTrip } from '../demo/demoData';
 import { createIndexedDbStore, createMemoryStore, type KeyValueStore } from './kv';
 import { Persistence } from './persistence';
@@ -226,6 +226,42 @@ describe('schema version 2 (setup + trip)', () => {
   ])('treats a version 2 document with %s as corrupt', async (_label, data) => {
     const store = createMemoryStore();
     await store.set(SNAPSHOT_KEY, JSON.stringify({ schemaVersion: 2, data }));
+    expect(await loadSnapshot(store, DEFAULTS, () => 'T')).toMatchObject({
+      status: 'recovered',
+      reason: 'corrupt'
+    });
+  });
+});
+
+describe('parent notices and schedule in storage', () => {
+  it('round-trips the schedule and late parent notices', async () => {
+    const store = createMemoryStore();
+    const late = parentNotRiding(runningTrip(), 'c2', '2026-12-10T06:50:00+08:00');
+    if (!late.ok) throw new Error(late.error.message);
+    expect(late.value.outcome).toBe('late_notice');
+    const scheduledSetup: Setup = {
+      ...setup,
+      routes: setup.routes.map((r) => ({ ...r, departureTime: '06:30', cutoffMinutes: 45 }))
+    };
+    await saveSnapshot(store, { setup: scheduledSetup, trip: late.value.trip });
+    const loaded = await loadSnapshot(store, DEFAULTS);
+    expect(loaded).toEqual({
+      status: 'loaded',
+      snapshot: { setup: scheduledSetup, trip: late.value.trip }
+    });
+  });
+
+  it.each([
+    ['bad departure time', { departureTime: '6:30' }],
+    ['departure out of range', { departureTime: '24:00' }],
+    ['cut-off not a number', { cutoffMinutes: '30' }],
+    ['cut-off too large', { cutoffMinutes: 999 }],
+    ['notices not an array', { parentNotices: {} }],
+    ['notice without time', { parentNotices: [{ childId: 'c1' }] }]
+  ])('treats a trip with %s as corrupt', async (_label, patch) => {
+    const store = createMemoryStore();
+    const doc = { schemaVersion: 2, data: { setup, trip: { ...demoTrip(), ...patch } } };
+    await store.set(SNAPSHOT_KEY, JSON.stringify(doc));
     expect(await loadSnapshot(store, DEFAULTS, () => 'T')).toMatchObject({
       status: 'recovered',
       reason: 'corrupt'

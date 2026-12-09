@@ -3,6 +3,7 @@ import { computed, ref, shallowRef } from 'vue';
 import {
   board,
   childStates,
+  parentNoticesFor,
   childrenOnBoard,
   dropOff,
   endTrip,
@@ -40,6 +41,25 @@ const clock = () => (props.now ? props.now() : new Date().toISOString());
 const states = computed(() => childStates(trip.value));
 const summary = computed(() => summarize(trip.value));
 const onBoardList = computed(() => childrenOnBoard(trip.value));
+/** Children with a late parent "not riding" notice, with the time of the latest notice. */
+const lateNotices = computed(() =>
+  trip.value.roster
+    .map((r) => {
+      const notices = parentNoticesFor(trip.value, r.childId);
+      const latest = notices[notices.length - 1];
+      return latest ? { childId: r.childId, name: r.name, at: latest.at } : null;
+    })
+    .filter((x): x is { childId: string; name: string; at: string } => x !== null)
+);
+
+function hhmm(instant: string): string {
+  return new Date(instant).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Kuala_Lumpur'
+  });
+}
+
 const unmarked = computed(() =>
   trip.value.roster.filter((r) => states.value.get(r.childId) === 'expected')
 );
@@ -163,6 +183,16 @@ function onReset() {
       <button type="button" class="btn btn--primary btn--big" data-testid="start" @click="onStart">
         Start trip
       </button>
+    </div>
+
+    <div v-if="lateNotices.length" class="late-notices" data-testid="late-notices">
+      <strong>Parent notice after the cut-off:</strong>
+      <ul>
+        <li v-for="n in lateNotices" :key="n.childId">
+          {{ n.name }}: parent says not riding today (sent {{ hhmm(n.at) }}). The list was not
+          changed; check at the stop.
+        </li>
+      </ul>
     </div>
 
     <ol class="stops">
@@ -439,6 +469,18 @@ function onReset() {
   border-radius: 0.5rem;
   padding: 0.6rem 0.75rem;
   margin-bottom: 0.5rem;
+}
+.late-notices {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-left: 6px solid #d97706;
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  color: #78350f;
+}
+.late-notices ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
 }
 .end__note {
   background: #fffbeb;

@@ -16,6 +16,10 @@ export interface Route {
   readonly name: string;
   readonly direction: Direction;
   readonly stops: readonly Stop[];
+  /** Scheduled departure, HH:MM Malaysia time. Optional. */
+  readonly departureTime?: string;
+  /** Minutes before departure after which a parent's "not riding" is only a notice. Default 30. */
+  readonly cutoffMinutes?: number;
 }
 
 export interface Child {
@@ -63,6 +67,19 @@ export interface Trip {
   readonly events: readonly RollCallEvent[];
   readonly startedAt?: string;
   readonly endedAt?: string;
+  /** Snapshot of the route's scheduled departure (HH:MM Malaysia time) when the trip was planned. */
+  readonly departureTime?: string;
+  /** Snapshot of the route's cut-off (minutes before departure). */
+  readonly cutoffMinutes?: number;
+  /** Parent "not riding" messages sent after the cut-off: shown to the driver, the list is not changed. */
+  readonly parentNotices?: readonly ParentNotice[];
+}
+
+/** A parent's "not riding today" sent after the cut-off (or while the child could not be marked). */
+export interface ParentNotice {
+  readonly childId: string;
+  /** ISO 8601 instant given by the caller. */
+  readonly at: string;
 }
 
 /** A child's state in one trip, derived from the event log. */

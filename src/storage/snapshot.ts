@@ -6,6 +6,9 @@ import {
   type Route,
   type Setup,
   type Stop,
+  isClockTime,
+  isCutoffMinutes,
+  type ParentNotice,
   type RollCallEvent,
   type RollCallKind,
   type RosterEntry,
@@ -133,7 +136,24 @@ export function parseTrip(v: unknown): Trip | null {
     ...(startedAt.value !== undefined ? { startedAt: startedAt.value } : {}),
     ...(endedAt.value !== undefined ? { endedAt: endedAt.value } : {})
   };
-  return trip;
+  const schedule = parseSchedule(v);
+  if (!schedule) return null;
+  let notices: ParentNotice[] | undefined;
+  if (v.parentNotices !== undefined) {
+    if (!Array.isArray(v.parentNotices)) return null;
+    notices = [];
+    for (const n of v.parentNotices) {
+      if (!isRecord(n) || !isNonEmptyString(n.childId) || !isString(n.at) || !isInstant(n.at)) {
+        return null;
+      }
+      notices.push({ childId: n.childId, at: n.at });
+    }
+  }
+  return {
+    ...trip,
+    ...schedule,
+    ...(notices !== undefined ? { parentNotices: notices } : {})
+  };
 }
 
 function parseStop(v: unknown): Stop | null {
@@ -157,7 +177,25 @@ export function parseRoute(v: unknown): Route | null {
     ids.add(stop.id);
     parsed.push(stop);
   }
-  return { id, name, direction: direction as Direction, stops: parsed };
+  const schedule = parseSchedule(v);
+  if (!schedule) return null;
+  return { id, name, direction: direction as Direction, stops: parsed, ...schedule };
+}
+
+type Schedule = { departureTime?: string; cutoffMinutes?: number };
+
+/** Optional departure time (HH:MM) and cut-off minutes; absent is fine, invalid is corrupt. */
+function parseSchedule(v: Record<string, unknown>): Schedule | null {
+  const out: Schedule = {};
+  if (v.departureTime !== undefined) {
+    if (!isString(v.departureTime) || !isClockTime(v.departureTime)) return null;
+    out.departureTime = v.departureTime;
+  }
+  if (v.cutoffMinutes !== undefined) {
+    if (typeof v.cutoffMinutes !== 'number' || !isCutoffMinutes(v.cutoffMinutes)) return null;
+    out.cutoffMinutes = v.cutoffMinutes;
+  }
+  return out;
 }
 
 export function parseChild(v: unknown): Child | null {

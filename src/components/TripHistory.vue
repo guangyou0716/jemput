@@ -97,6 +97,9 @@ const items = computed(() =>
         data-testid="history-item"
         :data-print-target="printing === item.key ? 'true' : undefined"
       >
+        <p class="print-only history__print-head" data-testid="history-print-head">
+          {{ t('app.title') }}
+        </p>
         <details>
           <summary>
             <span class="history__head">

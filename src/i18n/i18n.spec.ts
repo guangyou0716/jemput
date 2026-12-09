@@ -12,6 +12,9 @@ import {
   type Setup,
   type Trip
 } from '../domain';
+import manifestEn from '../../public/manifest.webmanifest?raw';
+import manifestMs from '../../public/manifest.ms.webmanifest?raw';
+import manifestZh from '../../public/manifest.zh.webmanifest?raw';
 import { en } from './en';
 import {
   CATALOGS,
@@ -22,6 +25,7 @@ import {
   locale,
   LOCALE_STORAGE_KEY,
   LOCALES,
+  MANIFEST_HREF,
   setLocale,
   storageText,
   t
@@ -117,6 +121,43 @@ describe('language choice', () => {
     expect(document.documentElement.lang).toBe('zh-Hans');
     expect(document.title).toBe('jemput · 校车点名');
     expect(locale.value).toBe('zh');
+  });
+
+  it('points the manifest link at the manifest of the chosen language', () => {
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = './manifest.webmanifest';
+    document.head.append(link);
+    try {
+      setLocale('ms');
+      expect(link.getAttribute('href')).toBe('./manifest.ms.webmanifest');
+      setLocale('zh');
+      expect(link.getAttribute('href')).toBe('./manifest.zh.webmanifest');
+      setLocale('en');
+      expect(link.getAttribute('href')).toBe('./manifest.webmanifest');
+      expect(Object.keys(MANIFEST_HREF).sort()).toEqual([...LOCALES].sort());
+    } finally {
+      link.remove();
+    }
+  });
+
+  it('the manifests name the app as the page title does, and share one app id', () => {
+    const raw: Record<string, string> = {
+      './manifest.webmanifest': manifestEn,
+      './manifest.ms.webmanifest': manifestMs,
+      './manifest.zh.webmanifest': manifestZh
+    };
+    const ids = new Set<string>();
+    for (const l of LOCALES) {
+      const text = raw[MANIFEST_HREF[l]];
+      if (text === undefined) throw new Error(`no manifest file for ${l}`);
+      const m = JSON.parse(text) as Record<string, unknown>;
+      expect(m.name).toBe(CATALOGS[l]['app.title']);
+      expect(m.short_name).toBe('jemput');
+      expect(m.start_url).toBe('./');
+      ids.add(String(m.id));
+    }
+    expect([...ids]).toEqual(['./']);
   });
 
   it('detectLocale prefers the saved choice, then the browser language, else English', () => {

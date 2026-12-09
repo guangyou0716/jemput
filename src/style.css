@@ -21,11 +21,24 @@ main {
   padding: 1rem;
 }
 
+/* Shown only on paper (e.g. the app name above a printed past trip). */
+.print-only {
+  display: none;
+}
+
 /*
  * Printing one past trip ("Print" in Past trips): only that trip is shown on paper. The page is
  * left as it is on screen; the class is removed after printing.
  */
 @media print {
+  html.printing-trip [data-print-target='true'] .print-only {
+    display: block;
+    /* Lines up with the trip below it (summary padding). */
+    margin: 0;
+    padding: 0.5rem 0.75rem 0;
+    font-weight: 700;
+    color: #0f766e;
+  }
   html.printing-trip body * {
     visibility: hidden;
   }

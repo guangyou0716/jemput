@@ -83,3 +83,29 @@ test('narrowest phone (320 px) in BM: no horizontal overflow on any screen', asy
   await page.getByTestId('edit-route').click();
   await expectNoHorizontalOverflow(page, '320 setup');
 });
+
+test('the installed-app name follows the language (one manifest per language)', async ({
+  page,
+  request
+}) => {
+  await page.goto('./');
+  const link = page.locator('link[rel="manifest"]');
+  await expect(link).toHaveAttribute('href', './manifest.webmanifest');
+  const expected: [string, string, string][] = [
+    ['ms', './manifest.ms.webmanifest', 'jemput · semakan kehadiran van sekolah'],
+    ['zh', './manifest.zh.webmanifest', 'jemput · 校车点名'],
+    ['en', './manifest.webmanifest', 'jemput · school van roll call']
+  ];
+  for (const [lang, href, name] of expected) {
+    await page.getByTestId(`lang-${lang}`).click();
+    await expect(link).toHaveAttribute('href', href);
+    const res = await request.get(new URL(href, page.url()).href);
+    expect(res.ok()).toBe(true);
+    const manifest = (await res.json()) as { name: string; id: string; start_url: string };
+    expect(manifest).toMatchObject({ name, id: './', start_url: './' });
+  }
+  // Chosen once, kept after a reload.
+  await page.getByTestId('lang-zh').click();
+  await page.reload();
+  await expect(link).toHaveAttribute('href', './manifest.zh.webmanifest');
+});

@@ -57,11 +57,25 @@ export function detectLocale(): Locale {
 /** The current UI language (reactive: everything rendered with `t()` follows it). */
 export const locale = ref<Locale>(detectLocale());
 
-/** Updates `<html lang>` and the page title to match the current language. */
+/**
+ * Web app manifest per language (in `public/`), so the name of the installed app follows the
+ * language the user picked. All three share one `id` and `start_url`: it is the same app.
+ */
+export const MANIFEST_HREF: Record<Locale, string> = {
+  en: './manifest.webmanifest',
+  ms: './manifest.ms.webmanifest',
+  zh: './manifest.zh.webmanifest'
+};
+
+/** Updates `<html lang>`, the page title and the manifest link to match the current language. */
 export function applyDocumentLocale(): void {
   if (typeof document === 'undefined') return;
   document.documentElement.lang = HTML_LANG[locale.value];
   document.title = t('app.title');
+  const manifest = document.querySelector('link[rel="manifest"]');
+  if (manifest && manifest.getAttribute('href') !== MANIFEST_HREF[locale.value]) {
+    manifest.setAttribute('href', MANIFEST_HREF[locale.value]);
+  }
 }
 
 /** Switches the language and remembers the choice on this device. */

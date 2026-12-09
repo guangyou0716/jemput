@@ -1,6 +1,6 @@
 /*
  * jemput service worker: caches the app shell so the roll call opens offline.
- * - Precaches the start page, manifest and icons on install.
+ * - Precaches the start page, the manifests (one per language) and icons on install.
  * - Hashed build assets (/assets/...) are cache-first (their names change when the content changes).
  * - Page navigations are network-first, falling back to the cached start page when offline.
  * - Other same-origin GET requests are stale-while-revalidate.
@@ -16,6 +16,8 @@ const START_URL = new URL('./', SCOPE).href;
 const PRECACHE = [
   './',
   './manifest.webmanifest',
+  './manifest.ms.webmanifest',
+  './manifest.zh.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png'

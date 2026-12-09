@@ -44,13 +44,31 @@ export type LoadResult =
       readonly status: 'recovered';
       readonly reason: 'corrupt' | 'newer_version' | 'unreadable';
       readonly message: string;
+      /** Stable key so the UI can show `message` in the chosen language. */
+      readonly key: StorageMessageKey;
+      readonly params?: { readonly version: number };
       /** False if the unreadable data could not be copied aside; callers must then not overwrite it. */
       readonly backupSaved: boolean;
     };
 
+export type StorageMessageKey =
+  | 'not_json'
+  | 'unknown_format'
+  | 'invalid_version'
+  | 'newer_version'
+  | 'no_migration'
+  | 'damaged'
+  | 'unreadable';
+
 type ParseOutcome =
   | { ok: true; snapshot: Snapshot }
-  | { ok: false; reason: 'corrupt' | 'newer_version'; message: string };
+  | {
+      ok: false;
+      reason: 'corrupt' | 'newer_version';
+      message: string;
+      key: StorageMessageKey;
+      params?: { version: number };
+    };
 
 const DIRECTIONS: readonly Direction[] = ['to_school', 'to_home'];
 const STATUSES: readonly TripStatus[] = ['planned', 'running', 'ended'];
@@ -261,34 +279,57 @@ export function parseStored(raw: string, defaults: Defaults): ParseOutcome {
   try {
     doc = JSON.parse(raw);
   } catch {
-    return { ok: false, reason: 'corrupt', message: 'Saved data is not valid JSON.' };
+    return {
+      ok: false,
+      reason: 'corrupt',
+      message: 'Saved data is not valid JSON.',
+      key: 'not_json'
+    };
   }
   if (!isRecord(doc) || typeof doc.schemaVersion !== 'number' || !('data' in doc)) {
-    return { ok: false, reason: 'corrupt', message: 'Saved data has an unknown format.' };
+    return {
+      ok: false,
+      reason: 'corrupt',
+      message: 'Saved data has an unknown format.',
+      key: 'unknown_format'
+    };
   }
   let version = doc.schemaVersion;
   if (!Number.isInteger(version) || version < 1) {
-    return { ok: false, reason: 'corrupt', message: 'Saved data has an invalid version.' };
+    return {
+      ok: false,
+      reason: 'corrupt',
+      message: 'Saved data has an invalid version.',
+      key: 'invalid_version'
+    };
   }
   if (version > SCHEMA_VERSION) {
     return {
       ok: false,
       reason: 'newer_version',
-      message: `Saved data was written by a newer version of jemput (format ${version}).`
+      message: `Saved data was written by a newer version of jemput (format ${version}).`,
+      key: 'newer_version',
+      params: { version }
     };
   }
   let data: unknown = doc.data;
   while (version < SCHEMA_VERSION) {
     const migrate = MIGRATIONS[version];
     if (!migrate) {
-      return { ok: false, reason: 'corrupt', message: `No migration from format ${version}.` };
+      return {
+        ok: false,
+        reason: 'corrupt',
+        message: `No migration from format ${version}.`,
+        key: 'no_migration',
+        params: { version }
+      };
     }
     data = migrate(data, defaults);
     version += 1;
   }
   const snapshot = parseV2(data);
   if (!snapshot) {
-    return { ok: false, reason: 'corrupt', message: 'Saved data is damaged.' };
+    return { ok: false, reason: 'corrupt', message: 'Saved data is damaged.', key: 'damaged' };
   }
   return { ok: true, snapshot };
 }
@@ -322,6 +363,7 @@ export async function loadSnapshot(
       status: 'recovered',
       reason: 'unreadable',
       message: 'Saved data on this device could not be opened.',
+      key: 'unreadable',
       backupSaved: false
     };
   }
@@ -334,7 +376,14 @@ export async function loadSnapshot(
   } catch {
     backupSaved = false;
   }
-  return { status: 'recovered', reason: parsed.reason, message: parsed.message, backupSaved };
+  return {
+    status: 'recovered',
+    reason: parsed.reason,
+    message: parsed.message,
+    key: parsed.key,
+    ...(parsed.params ? { params: parsed.params } : {}),
+    backupSaved
+  };
 }
 
 /** Saves the snapshot. Returns false (never throws) if the device refused to store it. */

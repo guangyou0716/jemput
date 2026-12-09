@@ -1,0 +1,124 @@
+import { ref } from 'vue';
+import type { DomainError, DomainMessageKey, MessageParams } from '../domain';
+import type { StorageMessageKey } from '../storage';
+import { en, type MessageKey } from './en';
+import { ms } from './ms';
+import { zh } from './zh';
+
+export type { MessageKey } from './en';
+
+export type Locale = 'en' | 'ms' | 'zh';
+
+export const LOCALES: readonly Locale[] = ['en', 'ms', 'zh'];
+
+export const CATALOGS: Record<Locale, Record<MessageKey, string>> = { en, ms, zh };
+
+/** Short name on the switcher button, written in its own language. */
+export const LOCALE_SHORT: Record<Locale, string> = { en: 'EN', ms: 'BM', zh: '中文' };
+/** Full name (accessible name of the switcher button), written in its own language. */
+export const LOCALE_NAME: Record<Locale, string> = {
+  en: 'English',
+  ms: 'Bahasa Melayu',
+  zh: '简体中文'
+};
+/** BCP 47 tag for `<html lang>` and for `lang` on the switcher buttons. */
+export const HTML_LANG: Record<Locale, string> = { en: 'en', ms: 'ms', zh: 'zh-Hans' };
+
+export const LOCALE_STORAGE_KEY = 'jemput.locale';
+
+// Compile-time checks: every domain and storage message has an English text (so also BM/ZH).
+type MissingDomain = Exclude<`err.${DomainMessageKey}`, MessageKey>;
+type MissingStorage = Exclude<`storage.${StorageMessageKey}`, MessageKey>;
+const allCovered: [MissingDomain, MissingStorage] extends [never, never] ? true : false = true;
+void allCovered;
+
+function isLocale(v: unknown): v is Locale {
+  return typeof v === 'string' && (LOCALES as readonly string[]).includes(v);
+}
+
+/** Saved choice first, then the browser language (ms/zh), else English. */
+export function detectLocale(): Locale {
+  try {
+    const saved = globalThis.localStorage?.getItem(LOCALE_STORAGE_KEY);
+    if (isLocale(saved)) return saved;
+  } catch {
+    // Storage can be blocked (privacy mode); fall through to the browser language.
+  }
+  const langs = globalThis.navigator?.languages ?? [globalThis.navigator?.language ?? ''];
+  for (const l of langs) {
+    const base = (l ?? '').toLowerCase().split('-')[0];
+    if (base === 'ms') return 'ms';
+    if (base === 'zh') return 'zh';
+    if (base === 'en') return 'en';
+  }
+  return 'en';
+}
+
+/** The current UI language (reactive: everything rendered with `t()` follows it). */
+export const locale = ref<Locale>(detectLocale());
+
+/** Updates `<html lang>` and the page title to match the current language. */
+export function applyDocumentLocale(): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.lang = HTML_LANG[locale.value];
+  document.title = t('app.title');
+}
+
+/** Switches the language and remembers the choice on this device. */
+export function setLocale(next: Locale): void {
+  locale.value = next;
+  try {
+    globalThis.localStorage?.setItem(LOCALE_STORAGE_KEY, next);
+  } catch {
+    // Not saved (storage blocked); the choice still applies until reload.
+  }
+  applyDocumentLocale();
+}
+
+/**
+ * Translates `key` in the current language, filling `{param}` placeholders. If `params.n` is 1
+ * and the catalog has `<key>_one`, that text is used (English singular; other languages repeat).
+ */
+export function t(key: MessageKey, params: MessageParams = {}): string {
+  const catalog = CATALOGS[locale.value];
+  const oneKey = `${key}_one` as MessageKey;
+  const text = params.n === 1 && oneKey in catalog ? catalog[oneKey] : catalog[key];
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) =>
+    name in params ? String(params[name]) : whole
+  );
+}
+
+/** Joins names with the language's list separator (", " or "、"). */
+export function joinNames(names: readonly string[]): string {
+  return names.join(t('list.sep'));
+}
+
+const TRANSLATED_PARAMS = ['state', 'action', 'status'] as const;
+
+/** A domain error in the current language (codes such as `state` become words). */
+export function errorText(error: DomainError): string {
+  const key = `err.${error.key}` as MessageKey;
+  if (!(key in CATALOGS.en)) return error.message;
+  const params: Record<string, string | number> = { ...error.params };
+  for (const p of TRANSLATED_PARAMS) {
+    const v = params[p];
+    if (typeof v === 'string' && `term.${v}` in CATALOGS.en)
+      params[p] = t(`term.${v}` as MessageKey);
+  }
+  if (error.children.length > 0) params.names = joinNames(error.children.map((c) => c.name));
+  return t(key, params);
+}
+
+/** A storage recovery message in the current language. */
+export function storageText(key: StorageMessageKey, params?: { readonly version: number }): string {
+  return t(`storage.${key}`, params ?? {});
+}
+
+/** HH:MM in Malaysia time (24-hour clock in every language). */
+export function hhmm(instant: string): string {
+  return new Date(instant).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Kuala_Lumpur'
+  });
+}

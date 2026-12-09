@@ -17,6 +17,7 @@ import {
   type Result,
   type Setup
 } from '../domain';
+import { errorText, t } from '../i18n';
 
 const props = defineProps<{
   setup: Setup;
@@ -36,7 +37,10 @@ watch(
 
 const makeId = () => (props.newId ? props.newId() : crypto.randomUUID());
 
-const message = ref('');
+/** Kept as a function so it follows a language switch. */
+type Text = () => string;
+const message = shallowRef<Text | null>(null);
+const messageText = computed(() => message.value?.() ?? '');
 const messageKind = ref<'error' | 'info'>('info');
 
 const selectedRouteId = ref<string | null>(setup.value.routes[0]?.id ?? null);
@@ -44,12 +48,11 @@ const selectedRoute = computed(
   () => setup.value.routes.find((r) => r.id === selectedRouteId.value) ?? null
 );
 
-const DIRECTION_LABEL: Record<Direction, string> = {
-  to_school: 'To school (morning)',
-  to_home: 'To home (afternoon)'
-};
+function directionLabel(d: Direction): string {
+  return t(`direction.${d}`);
+}
 
-function apply(r: Result<Setup>, success: string): boolean {
+function apply(r: Result<Setup>, success: Text | null): boolean {
   if (r.ok) {
     setup.value = r.value;
     emit('change', r.value);
@@ -57,7 +60,8 @@ function apply(r: Result<Setup>, success: string): boolean {
     messageKind.value = 'info';
     return true;
   }
-  message.value = r.error.message;
+  const error = r.error;
+  message.value = () => errorText(error);
   messageKind.value = 'error';
   return false;
 }
@@ -75,7 +79,7 @@ function onAddRoute() {
   if (
     apply(
       addRoute(setup.value, { id, name: routeName.value, direction: routeDirection.value }),
-      'Route added.'
+      () => t('setup.route_added')
     )
   ) {
     routeName.value = '';
@@ -104,7 +108,7 @@ function onSaveRoute() {
     direction: editRouteDirection.value
   });
   if (!renamed.ok) {
-    apply(renamed, '');
+    apply(renamed, null);
     return;
   }
   const cutoff = editCutoff.value === '' ? Number.NaN : Number(editCutoff.value);
@@ -112,13 +116,17 @@ function onSaveRoute() {
     departureTime: editDeparture.value,
     cutoffMinutes: cutoff
   });
-  if (apply(scheduled, 'Route saved.')) editingRoute.value = false;
+  if (apply(scheduled, () => t('setup.route_saved'))) editingRoute.value = false;
 }
 
 function onRemoveRoute() {
   if (!selectedRoute.value) return;
   const name = selectedRoute.value.name;
-  if (apply(removeRoute(setup.value, selectedRoute.value.id), `Route "${name}" removed.`)) {
+  if (
+    apply(removeRoute(setup.value, selectedRoute.value.id), () =>
+      t('setup.route_removed', { name })
+    )
+  ) {
     selectedRouteId.value = setup.value.routes[0]?.id ?? null;
     confirmRemoveRoute.value = false;
     editingRoute.value = false;
@@ -138,7 +146,7 @@ function onAddStop() {
   if (
     apply(
       addStop(setup.value, selectedRoute.value.id, { id: makeId(), name: stopName.value }),
-      'Stop added.'
+      () => t('setup.stop_added')
     )
   ) {
     stopName.value = '';
@@ -153,9 +161,8 @@ function startRenameStop(stopId: string, name: string) {
 function onRenameStop(stopId: string) {
   if (!selectedRoute.value) return;
   if (
-    apply(
-      renameStop(setup.value, selectedRoute.value.id, stopId, renameStopName.value),
-      'Stop renamed.'
+    apply(renameStop(setup.value, selectedRoute.value.id, stopId, renameStopName.value), () =>
+      t('setup.stop_renamed')
     )
   ) {
     renamingStopId.value = null;
@@ -168,7 +175,12 @@ async function onMoveStop(stopId: string, direction: 'up' | 'down') {
   if (
     apply(
       moveStop(setup.value, selectedRoute.value.id, stopId, direction),
-      stop ? `${stop.name} moved ${direction === 'up' ? 'earlier' : 'later'}.` : ''
+      stop
+        ? () =>
+            t(direction === 'up' ? 'setup.stop_moved_up' : 'setup.stop_moved_down', {
+              name: stop.name
+            })
+        : null
     )
   ) {
     // Keep keyboard focus on the moved stop's button (it may now be disabled at an end).
@@ -188,7 +200,7 @@ async function onMoveStop(stopId: string, direction: 'up' | 'down') {
 
 function onRemoveStop(stopId: string) {
   if (!selectedRoute.value) return;
-  apply(removeStop(setup.value, selectedRoute.value.id, stopId), 'Stop removed.');
+  apply(removeStop(setup.value, selectedRoute.value.id, stopId), () => t('setup.stop_removed'));
 }
 
 // Children
@@ -227,7 +239,7 @@ function onAddChild() {
         routeId: selectedRoute.value.id,
         stopId: childStopId.value
       }),
-      'Child added.'
+      () => t('setup.child_added')
     )
   ) {
     childName.value = '';
@@ -262,7 +274,9 @@ function onSaveChild() {
         routeId: editChildRouteId.value,
         stopId: editChildStopId.value
       }),
-      target ? `Child saved on ${target.name}.` : 'Child saved.'
+      target
+        ? () => t('setup.child_saved_on', { route: target.name })
+        : () => t('setup.child_saved')
     )
   ) {
     editingChildId.value = null;
@@ -273,32 +287,34 @@ function onToggleActive(childId: string, active: boolean) {
   const child = setup.value.children.find((c) => c.id === childId);
   apply(
     setChildActive(setup.value, childId, active),
-    child ? `${child.name} is ${active ? 'active' : 'inactive'} for new trips.` : ''
+    child
+      ? () =>
+          t(active ? 'setup.child_now_active' : 'setup.child_now_inactive', { name: child.name })
+      : null
   );
 }
 </script>
 
 <template>
   <section class="setup" aria-labelledby="setup-title">
-    <h1 id="setup-title">Operator setup</h1>
+    <h1 id="setup-title">{{ t('setup.title') }}</h1>
     <p class="setup__intro">
-      Routes, stops in driving order, and the children on each route. Use made-up names only.
-      Changes apply to trips planned from now on; a trip that already exists keeps its list.
+      {{ t('setup.intro') }}
     </p>
 
     <p
-      v-if="message"
+      v-if="messageText"
       class="message"
       :class="{ 'message--error': messageKind === 'error' }"
       :role="messageKind === 'error' ? 'alert' : 'status'"
       data-testid="setup-message"
     >
-      {{ message }}
+      {{ messageText }}
     </p>
 
     <section class="card" aria-labelledby="routes-title">
-      <h2 id="routes-title">Routes</h2>
-      <ul v-if="setup.routes.length" class="route-list" aria-label="Routes">
+      <h2 id="routes-title">{{ t('setup.routes') }}</h2>
+      <ul v-if="setup.routes.length" class="route-list" :aria-label="t('setup.routes')">
         <li v-for="r in setup.routes" :key="r.id">
           <button
             type="button"
@@ -313,18 +329,18 @@ function onToggleActive(childId: string, active: boolean) {
           >
             <span class="route-choice__name">{{ r.name }}</span>
             <span class="route-choice__meta">
-              {{ DIRECTION_LABEL[r.direction] }} · {{ r.stops.length }}
-              {{ r.stops.length === 1 ? 'stop' : 'stops' }}
+              {{ directionLabel(r.direction) }} ·
+              {{ t('setup.stop_count', { n: r.stops.length }) }}
             </span>
           </button>
         </li>
       </ul>
-      <p v-else class="muted" data-testid="no-routes">No routes yet. Add the first route below.</p>
+      <p v-else class="muted" data-testid="no-routes">{{ t('setup.no_routes') }}</p>
 
       <form class="form" aria-labelledby="add-route-title" @submit.prevent="onAddRoute">
-        <h3 id="add-route-title">Add a route</h3>
+        <h3 id="add-route-title">{{ t('setup.add_route_title') }}</h3>
         <div class="field">
-          <label for="new-route-name">Route name</label>
+          <label for="new-route-name">{{ t('setup.route_name') }}</label>
           <input
             id="new-route-name"
             v-model="routeName"
@@ -334,31 +350,37 @@ function onToggleActive(childId: string, active: boolean) {
           />
         </div>
         <div class="field">
-          <label for="new-route-direction">Direction</label>
+          <label for="new-route-direction">{{ t('setup.direction') }}</label>
           <select id="new-route-direction" v-model="routeDirection">
-            <option value="to_school">{{ DIRECTION_LABEL.to_school }}</option>
-            <option value="to_home">{{ DIRECTION_LABEL.to_home }}</option>
+            <option value="to_school">{{ directionLabel('to_school') }}</option>
+            <option value="to_home">{{ directionLabel('to_home') }}</option>
           </select>
         </div>
-        <button type="submit" class="btn btn--primary" data-testid="add-route">Add route</button>
+        <button type="submit" class="btn btn--primary" data-testid="add-route">
+          {{ t('setup.add_route') }}
+        </button>
       </form>
     </section>
 
     <template v-if="selectedRoute">
       <section class="card" aria-labelledby="route-detail-title" data-testid="route-detail">
         <h2 id="route-detail-title">{{ selectedRoute.name }}</h2>
-        <p class="muted">{{ DIRECTION_LABEL[selectedRoute.direction] }}</p>
+        <p class="muted">{{ directionLabel(selectedRoute.direction) }}</p>
         <p class="muted" data-testid="route-schedule">
           <template v-if="selectedRoute.departureTime">
-            Departs {{ selectedRoute.departureTime }} · parent cut-off
-            {{ selectedRoute.cutoffMinutes ?? 30 }} min before
+            {{
+              t('setup.schedule', {
+                departure: selectedRoute.departureTime,
+                minutes: selectedRoute.cutoffMinutes ?? 30
+              })
+            }}
           </template>
-          <template v-else>No scheduled departure</template>
+          <template v-else>{{ t('setup.no_departure') }}</template>
         </p>
 
         <div v-if="!editingRoute" class="row">
           <button type="button" class="btn" data-testid="edit-route" @click="startEditRoute">
-            Edit route
+            {{ t('setup.edit_route') }}
           </button>
           <button
             v-if="!confirmRemoveRoute"
@@ -367,11 +389,11 @@ function onToggleActive(childId: string, active: boolean) {
             data-testid="remove-route"
             @click="confirmRemoveRoute = true"
           >
-            Remove route
+            {{ t('setup.remove_route') }}
           </button>
         </div>
         <div v-if="confirmRemoveRoute" class="confirm" data-testid="confirm-remove-route">
-          <p>Remove "{{ selectedRoute.name }}" and its stops?</p>
+          <p>{{ t('setup.confirm_remove_route', { name: selectedRoute.name }) }}</p>
           <div class="row">
             <button
               type="button"
@@ -379,9 +401,11 @@ function onToggleActive(childId: string, active: boolean) {
               data-testid="confirm-remove-route-yes"
               @click="onRemoveRoute"
             >
-              Yes, remove route
+              {{ t('setup.yes_remove_route') }}
             </button>
-            <button type="button" class="btn" @click="confirmRemoveRoute = false">Cancel</button>
+            <button type="button" class="btn" @click="confirmRemoveRoute = false">
+              {{ t('common.cancel') }}
+            </button>
           </div>
         </div>
 
@@ -391,9 +415,9 @@ function onToggleActive(childId: string, active: boolean) {
           aria-labelledby="edit-route-title"
           @submit.prevent="onSaveRoute"
         >
-          <h3 id="edit-route-title">Edit route</h3>
+          <h3 id="edit-route-title">{{ t('setup.edit_route') }}</h3>
           <div class="field">
-            <label for="edit-route-name">Route name</label>
+            <label for="edit-route-name">{{ t('setup.route_name') }}</label>
             <input
               id="edit-route-name"
               v-model="editRouteName"
@@ -403,21 +427,19 @@ function onToggleActive(childId: string, active: boolean) {
             />
           </div>
           <div class="field">
-            <label for="edit-route-direction">Direction</label>
+            <label for="edit-route-direction">{{ t('setup.direction') }}</label>
             <select id="edit-route-direction" v-model="editRouteDirection">
-              <option value="to_school">{{ DIRECTION_LABEL.to_school }}</option>
-              <option value="to_home">{{ DIRECTION_LABEL.to_home }}</option>
+              <option value="to_school">{{ directionLabel('to_school') }}</option>
+              <option value="to_home">{{ directionLabel('to_home') }}</option>
             </select>
           </div>
           <div class="field">
-            <label for="edit-route-departure">Scheduled departure (Malaysia time)</label>
+            <label for="edit-route-departure">{{ t('setup.departure') }}</label>
             <input id="edit-route-departure" v-model="editDeparture" type="time" />
-            <p class="muted">Leave empty if the route has no fixed departure.</p>
+            <p class="muted">{{ t('setup.departure_help') }}</p>
           </div>
           <div class="field">
-            <label for="edit-route-cutoff"
-              >Parent "not riding" cut-off (minutes before departure)</label
-            >
+            <label for="edit-route-cutoff">{{ t('setup.cutoff') }}</label>
             <input
               id="edit-route-cutoff"
               v-model="editCutoff"
@@ -430,13 +452,15 @@ function onToggleActive(childId: string, active: boolean) {
           </div>
           <div class="row">
             <button type="submit" class="btn btn--primary" data-testid="save-route">
-              Save route
+              {{ t('setup.save_route') }}
             </button>
-            <button type="button" class="btn" @click="editingRoute = false">Cancel</button>
+            <button type="button" class="btn" @click="editingRoute = false">
+              {{ t('common.cancel') }}
+            </button>
           </div>
         </form>
 
-        <h3 id="stops-title">Stops in driving order</h3>
+        <h3 id="stops-title">{{ t('setup.stops_title') }}</h3>
         <ol
           v-if="selectedRoute.stops.length"
           ref="stopList"
@@ -458,7 +482,7 @@ function onToggleActive(childId: string, active: boolean) {
                   :disabled="i === 0"
                   data-move="up"
                   :data-stop="s.id"
-                  :aria-label="`Move ${s.name} earlier`"
+                  :aria-label="t('setup.move_up_label', { name: s.name })"
                   @click="onMoveStop(s.id, 'up')"
                 >
                   ↑
@@ -469,7 +493,7 @@ function onToggleActive(childId: string, active: boolean) {
                   :disabled="i === selectedRoute.stops.length - 1"
                   data-move="down"
                   :data-stop="s.id"
-                  :aria-label="`Move ${s.name} later`"
+                  :aria-label="t('setup.move_down_label', { name: s.name })"
                   @click="onMoveStop(s.id, 'down')"
                 >
                   ↓
@@ -477,24 +501,26 @@ function onToggleActive(childId: string, active: boolean) {
                 <button
                   type="button"
                   class="btn"
-                  :aria-label="`Rename stop ${s.name}`"
+                  :aria-label="t('setup.rename_label', { name: s.name })"
                   @click="startRenameStop(s.id, s.name)"
                 >
-                  Rename
+                  {{ t('setup.rename') }}
                 </button>
                 <button
                   type="button"
                   class="btn btn--danger"
-                  :aria-label="`Remove stop ${s.name}`"
+                  :aria-label="t('setup.remove_stop_label', { name: s.name })"
                   @click="onRemoveStop(s.id)"
                 >
-                  Remove
+                  {{ t('setup.remove') }}
                 </button>
               </div>
             </template>
             <form v-else class="form form--inline" @submit.prevent="onRenameStop(s.id)">
               <div class="field">
-                <label :for="`rename-${s.id}`">New name for {{ s.name }}</label>
+                <label :for="`rename-${s.id}`">{{
+                  t('setup.new_name_for', { name: s.name })
+                }}</label>
                 <input
                   :id="`rename-${s.id}`"
                   v-model="renameStopName"
@@ -504,14 +530,16 @@ function onToggleActive(childId: string, active: boolean) {
                 />
               </div>
               <div class="row">
-                <button type="submit" class="btn btn--primary">Save name</button>
-                <button type="button" class="btn" @click="renamingStopId = null">Cancel</button>
+                <button type="submit" class="btn btn--primary">{{ t('setup.save_name') }}</button>
+                <button type="button" class="btn" @click="renamingStopId = null">
+                  {{ t('common.cancel') }}
+                </button>
               </div>
             </form>
           </li>
         </ol>
         <p v-else class="muted" data-testid="no-stops">
-          No stops yet. Add the stops in driving order.
+          {{ t('setup.no_stops') }}
         </p>
 
         <form
@@ -519,9 +547,9 @@ function onToggleActive(childId: string, active: boolean) {
           aria-labelledby="add-stop-title"
           @submit.prevent="onAddStop"
         >
-          <h4 id="add-stop-title" class="visually-hidden">Add a stop</h4>
+          <h4 id="add-stop-title" class="visually-hidden">{{ t('setup.add_stop_title') }}</h4>
           <div class="field">
-            <label for="new-stop-name">New stop name</label>
+            <label for="new-stop-name">{{ t('setup.new_stop_name') }}</label>
             <input
               id="new-stop-name"
               v-model="stopName"
@@ -530,44 +558,51 @@ function onToggleActive(childId: string, active: boolean) {
               maxlength="60"
             />
           </div>
-          <button type="submit" class="btn btn--primary" data-testid="add-stop">Add stop</button>
+          <button type="submit" class="btn btn--primary" data-testid="add-stop">
+            {{ t('setup.add_stop') }}
+          </button>
         </form>
       </section>
 
       <section class="card" aria-labelledby="children-title">
-        <h2 id="children-title">Children on {{ selectedRoute.name }}</h2>
-        <ul v-if="routeChildren.length" class="children" aria-label="Children on this route">
+        <h2 id="children-title">{{ t('setup.children_on', { route: selectedRoute.name }) }}</h2>
+        <ul v-if="routeChildren.length" class="children" :aria-label="t('setup.children_list')">
           <li v-for="c in routeChildren" :key="c.id" class="child" :data-testid="`child-${c.id}`">
             <template v-if="editingChildId !== c.id">
               <div class="child__info">
                 <span class="child__name">{{ c.name }}</span>
                 <span class="muted">
                   {{ stopNameOf(c.routeId, c.stopId)
-                  }}<template v-if="!c.active"> · inactive</template>
+                  }}<template v-if="!c.active"> · {{ t('setup.inactive') }}</template>
                 </span>
               </div>
               <div class="row">
                 <button
                   type="button"
                   class="btn"
-                  :aria-label="`Edit child ${c.name}`"
+                  :aria-label="t('setup.edit_child_label', { name: c.name })"
                   @click="startEditChild(c.id)"
                 >
-                  Edit
+                  {{ t('setup.edit') }}
                 </button>
                 <button
                   type="button"
                   class="btn"
-                  :aria-label="`${c.active ? 'Make inactive' : 'Make active'}: ${c.name}`"
+                  :aria-label="
+                    t('setup.toggle_label', {
+                      action: t(c.active ? 'setup.make_inactive' : 'setup.make_active'),
+                      name: c.name
+                    })
+                  "
                   @click="onToggleActive(c.id, !c.active)"
                 >
-                  {{ c.active ? 'Make inactive' : 'Make active' }}
+                  {{ t(c.active ? 'setup.make_inactive' : 'setup.make_active') }}
                 </button>
               </div>
             </template>
             <form v-else class="form" @submit.prevent="onSaveChild">
               <div class="field">
-                <label :for="`edit-child-name-${c.id}`">Child name</label>
+                <label :for="`edit-child-name-${c.id}`">{{ t('setup.child_name') }}</label>
                 <input
                   :id="`edit-child-name-${c.id}`"
                   v-model="editChildName"
@@ -577,7 +612,7 @@ function onToggleActive(childId: string, active: boolean) {
                 />
               </div>
               <div class="field">
-                <label :for="`edit-child-route-${c.id}`">Route</label>
+                <label :for="`edit-child-route-${c.id}`">{{ t('setup.route') }}</label>
                 <select
                   :id="`edit-child-route-${c.id}`"
                   v-model="editChildRouteId"
@@ -587,7 +622,7 @@ function onToggleActive(childId: string, active: boolean) {
                 </select>
               </div>
               <div class="field">
-                <label :for="`edit-child-stop-${c.id}`">Stop</label>
+                <label :for="`edit-child-stop-${c.id}`">{{ t('setup.stop') }}</label>
                 <select :id="`edit-child-stop-${c.id}`" v-model="editChildStopId">
                   <option v-for="s in editChildStops" :key="s.id" :value="s.id">
                     {{ s.name }}
@@ -595,18 +630,20 @@ function onToggleActive(childId: string, active: boolean) {
                 </select>
               </div>
               <div class="row">
-                <button type="submit" class="btn btn--primary">Save child</button>
-                <button type="button" class="btn" @click="editingChildId = null">Cancel</button>
+                <button type="submit" class="btn btn--primary">{{ t('setup.save_child') }}</button>
+                <button type="button" class="btn" @click="editingChildId = null">
+                  {{ t('common.cancel') }}
+                </button>
               </div>
             </form>
           </li>
         </ul>
-        <p v-else class="muted" data-testid="no-children">No children on this route yet.</p>
+        <p v-else class="muted" data-testid="no-children">{{ t('setup.no_children') }}</p>
 
         <form class="form" aria-labelledby="add-child-title" @submit.prevent="onAddChild">
-          <h3 id="add-child-title">Add a child</h3>
+          <h3 id="add-child-title">{{ t('setup.add_child_title') }}</h3>
           <div class="field">
-            <label for="new-child-name">Child name (made up)</label>
+            <label for="new-child-name">{{ t('setup.new_child_name') }}</label>
             <input
               id="new-child-name"
               v-model="childName"
@@ -616,7 +653,7 @@ function onToggleActive(childId: string, active: boolean) {
             />
           </div>
           <div class="field">
-            <label for="new-child-stop">Stop</label>
+            <label for="new-child-stop">{{ t('setup.stop') }}</label>
             <select
               id="new-child-stop"
               v-model="childStopId"
@@ -633,10 +670,10 @@ function onToggleActive(childId: string, active: boolean) {
             data-testid="add-child"
             :disabled="selectedRoute.stops.length === 0"
           >
-            Add child
+            {{ t('setup.add_child') }}
           </button>
           <p v-if="selectedRoute.stops.length === 0" class="muted">
-            Add a stop before adding children.
+            {{ t('setup.add_stop_first') }}
           </p>
         </form>
       </section>

@@ -1,4 +1,4 @@
-import { err, ok, type Result } from './errors';
+import { err, ok, type DomainMessageKey, type Result } from './errors';
 import type {
   Child,
   ChildState,
@@ -45,9 +45,15 @@ export interface PlanTripInput {
  * then name), so later changes to the route's children do not change a planned or running trip.
  */
 export function planTrip(input: PlanTripInput): Result<Trip> {
-  if (input.id.trim() === '') return err('invalid_route', 'Trip id is required.');
+  if (input.id.trim() === '')
+    return err('invalid_route', 'Trip id is required.', 'trip_id_required');
   if (!isCalendarDate(input.date)) {
-    return err('invalid_date', `Trip date must be a real date YYYY-MM-DD, got "${input.date}".`);
+    return err(
+      'invalid_date',
+      `Trip date must be a real date YYYY-MM-DD, got "${input.date}".`,
+      'trip_date_invalid',
+      { date: input.date }
+    );
   }
   const stopIndex = new Map(input.route.stops.map((s, i) => [s.id, i]));
   const roster: RosterEntry[] = [];
@@ -56,7 +62,10 @@ export function planTrip(input: PlanTripInput): Result<Trip> {
     if (!child.active || child.routeId !== input.route.id) continue;
     const onRoute = checkChildOnRoute(input.route, child);
     if (!onRoute.ok) return onRoute;
-    if (seen.has(child.id)) return err('invalid_route', `Duplicate child id "${child.id}".`);
+    if (seen.has(child.id))
+      return err('invalid_route', `Duplicate child id "${child.id}".`, 'duplicate_child_id', {
+        id: child.id
+      });
     seen.add(child.id);
     roster.push({
       childId: child.id,
@@ -85,7 +94,14 @@ export function planTrip(input: PlanTripInput): Result<Trip> {
 function checkInstant(at: string): Result<void> {
   return isInstant(at)
     ? ok(undefined)
-    : err('invalid_time', `Time must be an ISO 8601 instant with a zone, got "${at}".`);
+    : err(
+        'invalid_time',
+        `Time must be an ISO 8601 instant with a zone, got "${at}".`,
+        'time_invalid',
+        {
+          at
+        }
+      );
 }
 
 function onRoster(trip: Trip, childId: string): RosterEntry | undefined {
@@ -99,7 +115,14 @@ function append(trip: Trip, childId: string, kind: RollCallKind, at: string): Tr
 
 export function startTrip(trip: Trip, at: string): Result<Trip> {
   if (trip.status !== 'planned') {
-    return err('trip_not_planned', `Trip is ${trip.status}; only a planned trip can start.`);
+    return err(
+      'trip_not_planned',
+      `Trip is ${trip.status}; only a planned trip can start.`,
+      'trip_not_planned',
+      {
+        status: trip.status
+      }
+    );
   }
   const t = checkInstant(at);
   if (!t.ok) return t;
@@ -147,26 +170,29 @@ function record(trip: Trip, childId: string, action: Action, at: string): Result
   const parentBeforeStart = action === 'not_riding' && trip.status === 'planned';
   if (trip.status !== 'running' && !parentBeforeStart) return err(...notOpen(trip));
   const entry = onRoster(trip, childId);
-  if (!entry) return err('unknown_child', 'This child is not on this trip.');
+  if (!entry) return err('unknown_child', 'This child is not on this trip.', 'child_not_on_trip');
   const t = checkInstant(at);
   if (!t.ok) return t;
   const state = childState(trip, childId) as ChildState;
   if (!ALLOWED_FROM[action].includes(state)) {
     return err(
       'invalid_transition',
-      `${entry.name} is ${label(state)}; cannot mark ${label(action)}.`
+      `${entry.name} is ${label(state)}; cannot mark ${label(action)}.`,
+      'invalid_transition',
+      { name: entry.name, state, action }
     );
   }
   return ok(append(trip, childId, action, at));
 }
 
-function notOpen(trip: Trip): ['trip_not_running', string] {
-  return [
-    'trip_not_running',
-    trip.status === 'planned'
-      ? 'Start the trip before recording the roll call.'
-      : 'This trip has ended; its roll call can no longer change.'
-  ];
+function notOpen(trip: Trip): ['trip_not_running', string, DomainMessageKey] {
+  return trip.status === 'planned'
+    ? ['trip_not_running', 'Start the trip before recording the roll call.', 'start_trip_first']
+    : [
+        'trip_not_running',
+        'This trip has ended; its roll call can no longer change.',
+        'trip_ended_locked'
+      ];
 }
 
 function label(s: ChildState | Action): string {
@@ -197,11 +223,18 @@ export function markNotRiding(trip: Trip, childId: string, at: string): Result<T
 export function undoLast(trip: Trip, childId: string, at: string): Result<Trip> {
   if (trip.status === 'ended') return err(...notOpen(trip));
   const entry = onRoster(trip, childId);
-  if (!entry) return err('unknown_child', 'This child is not on this trip.');
+  if (!entry) return err('unknown_child', 'This child is not on this trip.', 'child_not_on_trip');
   const t = checkInstant(at);
   if (!t.ok) return t;
   if (!hasEffectiveEvent(trip, childId)) {
-    return err('nothing_to_undo', `${entry.name} has no roll-call event to undo.`);
+    return err(
+      'nothing_to_undo',
+      `${entry.name} has no roll-call event to undo.`,
+      'nothing_to_undo',
+      {
+        name: entry.name
+      }
+    );
   }
   // Before the trip starts only a parent's "not riding" can exist, so undo is fine there too.
   return ok(append(trip, childId, 'undo', at));
@@ -230,7 +263,10 @@ export function endTrip(trip: Trip, at: string): Result<Trip> {
   if (trip.status !== 'running') {
     return err(
       'trip_not_running',
-      trip.status === 'planned' ? 'A planned trip has not started.' : 'This trip has already ended.'
+      trip.status === 'planned'
+        ? 'A planned trip has not started.'
+        : 'This trip has already ended.',
+      trip.status === 'planned' ? 'trip_not_started' : 'trip_already_ended'
     );
   }
   const t = checkInstant(at);
@@ -241,6 +277,8 @@ export function endTrip(trip: Trip, at: string): Result<Trip> {
     return err(
       'children_on_board',
       `Cannot end the trip: ${onBoard.length} ${onBoard.length === 1 ? 'child is' : 'children are'} still on board (${names}). Check the van.`,
+      'children_still_on_board',
+      { n: onBoard.length, names },
       onBoard.map((r) => ({ childId: r.childId, name: r.name }))
     );
   }

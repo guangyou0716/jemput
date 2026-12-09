@@ -7,7 +7,7 @@ ended while any child is still marked on board** ("no child left on the van").
 > **Synthetic data only.** Names such as "Aiman (demo)" and "Taman Contoh" are made up. The project does
 > not collect real children's data. No payments, no GPS tracking, no SMS/WhatsApp sending.
 
-Status: increment 3c (driver, parent and operator setup screens; parent "not riding today" with a cut-off; on-device persistence in IndexedDB; installable, works offline; Playwright e2e + axe in CI).
+Status: increment 4 (driver, parent and operator setup screens in **English, Bahasa Melayu and 简体中文**; parent "not riding today" with a cut-off; on-device persistence in IndexedDB; installable, works offline; Playwright e2e + axe in CI).
 
 ## Why
 
@@ -122,12 +122,32 @@ cut-off in minutes before departure (default 30). A trip keeps a snapshot of tha
 | ----------------------------------------------- | ------------------------------------------------------------------------------ |
 | ![Parent screen at 390 px](docs/parent-390.png) | ![Driver screen showing a late parent notice](docs/driver-late-notice-390.png) |
 
+## Languages: EN / BM / 简体中文 (increment 4)
+
+The **EN · BM · 中文** buttons at the top switch every screen, message and screen-reader label. The choice is saved on
+the device (`localStorage`, key `jemput.locale`); on the first visit the browser language is used (Malay / Chinese),
+otherwise English. `<html lang>` follows the choice (`en`, `ms`, `zh-Hans`), as does the page title.
+
+- Messages live in `src/i18n` (`en.ts` is the source; `ms.ts` and `zh.ts` are typed so a missing key fails the build).
+- Domain errors carry a stable `key` + `params` next to the English `message`, so the UI shows them in the chosen
+  language; a type check fails the build if a domain or storage message has no translation.
+- Messages already on screen follow a later language switch. Times stay 24-hour Malaysia time in every language.
+- Tests: catalogs have the same keys and placeholders; a sweep fails on English words left in BM/ZH text and on every
+  rendered screen in BM/ZH (with a control run proving the sweep catches English); Playwright + axe run in BM and ZH,
+  including a 320 px BM check for horizontal overflow.
+- Names typed by the operator (routes, stops, children) are data and are not translated.
+
+| Driver screen in BM, 390 px                               | Parent screen in 简体中文, 390 px                              |
+| --------------------------------------------------------- | -------------------------------------------------------------- |
+| ![Driver screen in Bahasa Melayu](docs/driver-bm-390.png) | ![Parent screen in Simplified Chinese](docs/parent-zh-390.png) |
+
 ## Browser tests (Playwright + axe)
 
 `npm run e2e` builds the app, serves the production build and runs Playwright in Chromium at 390 px and 1280 px:
 driver roll call with the end-of-trip refusal and reload persistence, offline reload through the service worker, corrupt
 saved data, operator setup (stop order, children, validation, persistence, next trip), and axe checks tagged WCAG 2.2 AA
-on the driver and setup screens. Every test fails on a console error. CI runs this as a separate job.
+on the driver, parent and setup screens, language switching (BM/ZH, reload keeps the choice) and axe in BM and ZH.
+Every test fails on a console error. CI runs this as a separate job.
 
 ## Develop
 
@@ -148,7 +168,8 @@ npm run e2e          # Playwright + axe browser tests (needs: npx playwright ins
 2. ✅ Driver screen (mobile-first): today's trip, big tap targets per child, "End trip" refused with the list of children still on board.
 3. ✅ 3a On-device persistence (IndexedDB) + offline app shell. ✅ 3b Operator setup (routes, stops in order, children).
 4. ✅ Parent "not riding today" with a cut-off time; parent trip status.
-5. EN / BM / 简体中文.
+5. ✅ EN / BM / 简体中文 (language switcher, saved on the device).
+6. Browser-only demo deploy.
 
 ## License
 

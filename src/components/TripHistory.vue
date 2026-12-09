@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { downloadText, tripCsv, tripCsvFileName } from '../app/tripExport';
 import {
   childStates,
   childTimeline,
@@ -23,6 +24,41 @@ function stopName(stopId: string): string {
 function stateLabel(s: ChildState): string {
   return s === 'expected' ? t('history.unmarked') : t(`parent.state.${s}` as MessageKey);
 }
+
+/** Key of the past trip being printed: only that trip is shown on paper (see style.css). */
+const printing = ref<string | null>(null);
+
+function onCsv(trip: Trip) {
+  downloadText(tripCsvFileName(trip), tripCsv(trip, props.stopNames));
+}
+
+/*
+ * The print-only class has no effect on screen, so it is removed when printing is over: on
+ * `afterprint`, or (browsers where print() does not block and afterprint is unreliable) at the
+ * next tap or key press on the page.
+ */
+function endPrint() {
+  printing.value = null;
+  document.documentElement.classList.remove('printing-trip');
+  window.removeEventListener('afterprint', endPrint);
+  window.removeEventListener('pointerdown', endPrint);
+  window.removeEventListener('keydown', endPrint);
+}
+
+async function onPrint(key: string) {
+  endPrint();
+  printing.value = key;
+  document.documentElement.classList.add('printing-trip');
+  window.addEventListener('afterprint', endPrint);
+  await nextTick();
+  window.print();
+  if (printing.value === key) {
+    window.addEventListener('pointerdown', endPrint);
+    window.addEventListener('keydown', endPrint);
+  }
+}
+
+onBeforeUnmount(endPrint);
 
 /** Everything shown per past trip, derived once from its append-only log. */
 const items = computed(() =>
@@ -54,7 +90,12 @@ const items = computed(() =>
       {{ t('history.empty') }}
     </p>
     <ul v-else class="history__list">
-      <li v-for="item in items" :key="item.key" data-testid="history-item">
+      <li
+        v-for="item in items"
+        :key="item.key"
+        data-testid="history-item"
+        :data-print-target="printing === item.key ? 'true' : undefined"
+      >
         <details>
           <summary>
             <span class="history__head">
@@ -105,6 +146,36 @@ const items = computed(() =>
               </span>
             </li>
           </ul>
+          <div class="history__actions">
+            <button
+              type="button"
+              class="history__btn"
+              data-testid="history-csv"
+              :aria-label="
+                t('history.csv_label', {
+                  date: formatDate(item.trip.date),
+                  route: item.trip.routeName
+                })
+              "
+              @click="onCsv(item.trip)"
+            >
+              {{ t('history.csv') }}
+            </button>
+            <button
+              type="button"
+              class="history__btn"
+              data-testid="history-print"
+              :aria-label="
+                t('history.print_label', {
+                  date: formatDate(item.trip.date),
+                  route: item.trip.routeName
+                })
+              "
+              @click="onPrint(item.key)"
+            >
+              {{ t('history.print') }}
+            </button>
+          </div>
         </details>
       </li>
     </ul>
@@ -190,5 +261,31 @@ details > p,
 }
 .history__events time {
   font-variant-numeric: tabular-nums;
+}
+.history__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0 0.75rem 0.75rem;
+}
+.history__btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid #6b7280;
+  background: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.history__btn:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+@media print {
+  .history__actions {
+    display: none;
+  }
 }
 </style>

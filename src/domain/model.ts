@@ -1,0 +1,69 @@
+/**
+ * Data model for jemput. Everything here is plain, immutable data: commands in `trip.ts` return new
+ * objects and never change their inputs.
+ */
+
+export type Direction = 'to_school' | 'to_home';
+
+export interface Stop {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** A van route in one direction. `stops` is in driving order. */
+export interface Route {
+  readonly id: string;
+  readonly name: string;
+  readonly direction: Direction;
+  readonly stops: readonly Stop[];
+}
+
+export interface Child {
+  readonly id: string;
+  readonly name: string;
+  readonly routeId: string;
+  /** Pickup stop (to school) or drop-off stop (to home) on the route. */
+  readonly stopId: string;
+  readonly active: boolean;
+}
+
+/** One child on a trip's list, copied from the route when the trip is planned (a snapshot). */
+export interface RosterEntry {
+  readonly childId: string;
+  readonly name: string;
+  readonly stopId: string;
+  /** Index of the stop in the route's driving order (0 = first stop). */
+  readonly stopIndex: number;
+}
+
+export type TripStatus = 'planned' | 'running' | 'ended';
+
+export type RollCallKind = 'boarded' | 'dropped_off' | 'absent' | 'not_riding' | 'undo';
+
+/** An append-only roll-call event. The state of each child is derived by replaying the log. */
+export interface RollCallEvent {
+  /** 1, 2, 3, ... in the order the events were recorded. */
+  readonly seq: number;
+  readonly childId: string;
+  readonly kind: RollCallKind;
+  /** ISO 8601 instant given by the caller (the domain never reads the clock). */
+  readonly at: string;
+}
+
+export interface Trip {
+  readonly id: string;
+  readonly routeId: string;
+  readonly routeName: string;
+  readonly direction: Direction;
+  /** Calendar date of the trip, YYYY-MM-DD (Malaysia time). */
+  readonly date: string;
+  readonly status: TripStatus;
+  /** Children on this trip, in stop order then name order. */
+  readonly roster: readonly RosterEntry[];
+  readonly events: readonly RollCallEvent[];
+  readonly startedAt?: string;
+  readonly endedAt?: string;
+}
+
+/** A child's state in one trip, derived from the event log. */
+export type ChildState = 'expected' | 'boarded' | 'dropped_off' | 'absent' | 'not_riding';

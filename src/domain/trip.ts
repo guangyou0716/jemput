@@ -114,6 +114,7 @@ function append(trip: Trip, childId: string, kind: RollCallKind, at: string): Tr
 }
 
 export function startTrip(trip: Trip, at: string): Result<Trip> {
+  if (trip.status === 'cancelled') return err(...notOpen(trip));
   if (trip.status !== 'planned') {
     return err(
       'trip_not_planned',
@@ -186,6 +187,13 @@ function record(trip: Trip, childId: string, action: Action, at: string): Result
 }
 
 function notOpen(trip: Trip): ['trip_not_running', string, DomainMessageKey] {
+  if (trip.status === 'cancelled') {
+    return [
+      'trip_not_running',
+      'This trip was cancelled; it can no longer change.',
+      'trip_cancelled_locked'
+    ];
+  }
   return trip.status === 'planned'
     ? ['trip_not_running', 'Start the trip before recording the roll call.', 'start_trip_first']
     : [
@@ -221,7 +229,7 @@ export function markNotRiding(trip: Trip, childId: string, at: string): Result<T
 
 /** Takes back the child's latest effective roll-call event (a mis-tap). */
 export function undoLast(trip: Trip, childId: string, at: string): Result<Trip> {
-  if (trip.status === 'ended') return err(...notOpen(trip));
+  if (trip.status === 'ended' || trip.status === 'cancelled') return err(...notOpen(trip));
   const entry = onRoster(trip, childId);
   if (!entry) return err('unknown_child', 'This child is not on this trip.', 'child_not_on_trip');
   const t = checkInstant(at);
@@ -260,6 +268,7 @@ export function childrenOnBoard(trip: Trip): RosterEntry[] {
  * ("no child left on the van"); the error lists those children in route order.
  */
 export function endTrip(trip: Trip, at: string): Result<Trip> {
+  if (trip.status === 'cancelled') return err(...notOpen(trip));
   if (trip.status !== 'running') {
     return err(
       'trip_not_running',

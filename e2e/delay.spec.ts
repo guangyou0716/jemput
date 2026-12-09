@@ -26,7 +26,7 @@ test('delay notice: driver sends it, parent sees it with the expected departure,
   await page.goto('./');
   await page.getByText('Tell parents about a delay').click();
   await page.getByLabel('How late').selectOption('20');
-  await page.getByLabel('Reason').selectOption('weather');
+  await page.getByTestId('delay-reason').selectOption('weather');
   await page.getByTestId('delay-send').click();
   await expect(page.getByTestId('message')).toHaveText(
     'Parents of this trip now see: about 20 min late (weather).'

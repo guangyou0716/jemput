@@ -285,3 +285,70 @@ describe('driver screen: late parent notices', () => {
     expect(state(w, 'Bala (demo)')).toBe('Expected');
   });
 });
+
+describe('driver screen: cancel a planned trip', () => {
+  it('cancels with a reason (folded away first), locks the trip and offers the next one', async () => {
+    const w = mountTrip();
+    const details = w.find('[data-testid="cancel-trip"]');
+    expect(details.exists()).toBe(true);
+    expect(details.attributes('open')).toBeUndefined();
+    await w.find('[data-testid="cancel-reason"]').setValue('vehicle');
+    await w.find('[data-testid="cancel-confirm"]').trigger('submit');
+    const events = w.emitted('change') as [Trip][];
+    expect(events).toHaveLength(1);
+    expect(events[0]![0]).toMatchObject({
+      status: 'cancelled',
+      cancelledAt: NOW,
+      cancelReason: 'vehicle'
+    });
+    expect(w.find('[data-testid="trip-status"]').text()).toBe('Cancelled');
+    expect(w.find('[data-testid="message"]').text()).toBe(
+      'Parents of this trip now see that it is cancelled.'
+    );
+    expect(w.find('[data-testid="cancelled-detail"]').text()).toBe(
+      'Cancelled at 06:35: van problem.'
+    );
+    // Nothing else can be done on it; the next trip can be planned.
+    expect(w.find('[data-testid="start"]').exists()).toBe(false);
+    expect(w.find('[data-testid="cancel-trip"]').exists()).toBe(false);
+    expect(w.find('[data-testid="delay-panel"]').exists()).toBe(false);
+    expect(w.find('[data-testid="end"]').exists()).toBe(false);
+    expect(w.findAll('.child__actions')).toHaveLength(0);
+    expect(state(w, 'Aiman (demo)')).toBe('No trip');
+    expect(w.find('[data-testid="next-trip"]').exists()).toBe(true);
+    expect((w.find('[data-testid="next-date"]').element as HTMLInputElement).value).toBe(TODAY);
+  });
+
+  it('is not offered once the trip is running or ended', async () => {
+    const w = mountTrip();
+    await w.find('[data-testid="start"]').trigger('click');
+    expect(w.find('[data-testid="cancel-trip"]').exists()).toBe(false);
+    const ended = mountTrip(
+      (() => {
+        const s = startTrip(demoTrip(TODAY), NOW);
+        if (!s.ok) throw s.error;
+        const e = endTrip(s.value, NOW);
+        if (!e.ok) throw e.error;
+        return e.value;
+      })()
+    );
+    expect(ended.find('[data-testid="cancel-trip"]').exists()).toBe(false);
+  });
+
+  it('shows the cancel in BM and 中文', async () => {
+    const w = mountTrip();
+    await w.find('[data-testid="cancel-confirm"]').trigger('submit');
+    setLocale('ms');
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="trip-status"]').text()).toBe('Dibatalkan');
+    expect(w.find('[data-testid="cancelled-detail"]').text()).toContain(
+      'cuti sekolah atau sekolah ditutup'
+    );
+    setLocale('zh');
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="cancelled-detail"]').text()).toBe(
+      '已于06:35取消：学校放假或停课。'
+    );
+    setLocale('en');
+  });
+});

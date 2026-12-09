@@ -14,7 +14,8 @@ export type DomainErrorCode =
   | 'duplicate'
   | 'in_use'
   | 'invalid_move'
-  | 'invalid_delay';
+  | 'invalid_delay'
+  | 'invalid_cancel';
 
 /**
  * A stable key for each user-facing error, so the UI can show it in the chosen language.
@@ -72,7 +73,10 @@ export type DomainMessageKey =
   | 'delay_trip_ended'
   | 'delay_minutes_invalid'
   | 'delay_reason_invalid'
-  | 'delay_nothing_to_clear';
+  | 'delay_nothing_to_clear'
+  | 'trip_cancelled_locked'
+  | 'cancel_only_planned'
+  | 'cancel_reason_invalid';
 
 /** Values filled into a message. `state`, `action` and `status` are codes the UI translates. */
 export type MessageParams = Readonly<Record<string, string | number>>;

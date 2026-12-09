@@ -40,7 +40,8 @@ export interface RosterEntry {
   readonly stopIndex: number;
 }
 
-export type TripStatus = 'planned' | 'running' | 'ended';
+/** `cancelled`: a planned trip that will not run (see `cancelTrip`). */
+export type TripStatus = 'planned' | 'running' | 'ended' | 'cancelled';
 
 export type RollCallKind = 'boarded' | 'dropped_off' | 'absent' | 'not_riding' | 'undo';
 
@@ -75,7 +76,13 @@ export interface Trip {
   readonly parentNotices?: readonly ParentNotice[];
   /** Driver delay notices to the parents of this trip, oldest first (latest one is current). */
   readonly delayNotices?: readonly DelayNotice[];
+  /** When a planned trip was cancelled (status `cancelled`). */
+  readonly cancelledAt?: string;
+  /** Why it was cancelled (status `cancelled`). */
+  readonly cancelReason?: CancelReason;
 }
+
+export type CancelReason = 'school_holiday' | 'vehicle' | 'weather' | 'other';
 
 export type DelayReason = 'traffic' | 'weather' | 'vehicle' | 'other';
 

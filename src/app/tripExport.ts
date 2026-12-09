@@ -14,6 +14,12 @@ export function tripCsv(trip: Trip, stopNames: Record<string, string> = {}): str
     [t('export.date'), trip.date],
     [t('export.started'), time(trip.startedAt)],
     [t('export.ended'), time(trip.endedAt)],
+    ...(trip.cancelledAt && trip.cancelReason
+      ? [
+          [t('export.cancelled'), time(trip.cancelledAt)],
+          [t('export.cancel_reason'), t(`cancel.reason.${trip.cancelReason}` as MessageKey)]
+        ]
+      : []),
     [t('driver.count_dropped'), s.droppedOff],
     [t('driver.count_absent'), s.absent],
     [t('driver.count_not_riding'), s.notRiding],
@@ -32,7 +38,11 @@ export function tripCsv(trip: Trip, stopNames: Record<string, string> = {}): str
     rows.push([
       r.name,
       stopNames[r.stopId] ?? r.stopId,
-      r.state === 'expected' ? t('history.unmarked') : t(`parent.state.${r.state}` as MessageKey),
+      r.state !== 'expected'
+        ? t(`parent.state.${r.state}` as MessageKey)
+        : trip.status === 'cancelled'
+          ? t('state.no_trip')
+          : t('history.unmarked'),
       time(r.boardedAt),
       time(r.droppedOffAt),
       time(r.absentAt),

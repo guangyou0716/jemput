@@ -7,6 +7,7 @@ import {
   markAbsent,
   parentNotRiding,
   postDelay,
+  cancelTrip,
   startTrip,
   type Setup
 } from '../domain';
@@ -288,15 +289,16 @@ describe('parent notices and schedule in storage', () => {
   });
 });
 
-describe('schema version 3 (past trips)', () => {
-  function endedTrip(date: string) {
-    const t = startTrip(demoTrip(date), `${date}T06:30:00+08:00`);
-    if (!t.ok) throw new Error(t.error.message);
-    const e = endTrip(t.value, `${date}T07:10:00+08:00`);
-    if (!e.ok) throw new Error(e.error.message);
-    return e.value;
-  }
+/** A demo trip on `date` that started 06:30 and ended 07:10 MYT. */
+function endedTrip(date: string) {
+  const t = startTrip(demoTrip(date), `${date}T06:30:00+08:00`);
+  if (!t.ok) throw new Error(t.error.message);
+  const e = endTrip(t.value, `${date}T07:10:00+08:00`);
+  if (!e.ok) throw new Error(e.error.message);
+  return e.value;
+}
 
+describe('schema version 3 (past trips)', () => {
   it('migrates a version 2 document (setup + trip) with an empty history', async () => {
     const store = createMemoryStore();
     const trip = runningTrip();
@@ -313,12 +315,13 @@ describe('schema version 3 (past trips)', () => {
     expect(parsed).toEqual({ ok: true, snapshot: { setup: demoSetup(), trip, history: [] } });
   });
 
-  it('round-trips past trips and writes format 4', async () => {
+  it('round-trips past trips and writes the current format (5)', async () => {
     const store = createMemoryStore();
     const history = [endedTrip('2026-12-09'), endedTrip('2026-12-08')];
     await saveSnapshot(store, { setup, trip: demoTrip('2026-12-10'), history });
     const raw = JSON.parse((await store.get(SNAPSHOT_KEY)) ?? '{}') as { schemaVersion: number };
-    expect(raw.schemaVersion).toBe(4);
+    expect(raw.schemaVersion).toBe(5);
+    expect(SCHEMA_VERSION).toBe(5);
     expect(await loadSnapshot(store, DEFAULTS)).toEqual({
       status: 'loaded',
       snapshot: { setup, trip: demoTrip('2026-12-10'), history }
@@ -385,6 +388,50 @@ describe('delay notices in storage (format 4)', () => {
   ])('treats delay notices that are %s as damaged', (_label, delayNotices) => {
     const trip = { ...demoTrip('2026-12-10'), delayNotices };
     const doc = { schemaVersion: 4, data: { setup, trip, history: [] } };
+    expect(parseStored(JSON.stringify(doc), DEFAULTS)).toMatchObject({ ok: false, key: 'damaged' });
+  });
+});
+
+describe('cancelled trips in storage (format 5)', () => {
+  const AT = '2026-12-10T06:05:00+08:00';
+  function cancelled(date = '2026-12-10') {
+    const r = cancelTrip(demoTrip(date), 'school_holiday', AT);
+    if (!r.ok) throw new Error(r.error.message);
+    return r.value;
+  }
+
+  it('round-trips a cancelled current trip and cancelled past trips', async () => {
+    const store = createMemoryStore();
+    const history = [cancelled('2026-12-09'), endedTrip('2026-12-08')];
+    await saveSnapshot(store, { setup, trip: cancelled(), history });
+    expect(await loadSnapshot(store, DEFAULTS)).toEqual({
+      status: 'loaded',
+      snapshot: { setup, trip: cancelled(), history }
+    });
+  });
+
+  it('reads a format 4 document unchanged (no cancelled trips)', () => {
+    const trip = runningTrip();
+    const history = [endedTrip('2026-12-09')];
+    const doc = { schemaVersion: 4, data: { setup, trip, history } };
+    expect(parseStored(JSON.stringify(doc), DEFAULTS)).toEqual({
+      ok: true,
+      snapshot: { setup, trip, history }
+    });
+  });
+
+  it.each([
+    ['cancelled without a time', { cancelledAt: undefined }],
+    ['cancelled with a time without a zone', { cancelledAt: '2026-12-10T06:05:00' }],
+    ['cancelled without a reason', { cancelReason: undefined }],
+    ['cancelled with an unknown reason', { cancelReason: 'aliens' }],
+    ['cancelled after it started', { startedAt: AT }],
+    ['cancelled and ended', { endedAt: AT }],
+    ['not cancelled but with a cancel time', { status: 'planned' }],
+    ['not cancelled but with a reason', { status: 'ended', cancelledAt: undefined }]
+  ])('treats a trip %s as damaged', (_label, change) => {
+    const trip = { ...cancelled(), ...change };
+    const doc = { schemaVersion: 5, data: { setup, trip, history: [] } };
     expect(parseStored(JSON.stringify(doc), DEFAULTS)).toMatchObject({ ok: false, key: 'damaged' });
   });
 });

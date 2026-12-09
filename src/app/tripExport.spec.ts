@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demoRouteValue, demoTrip } from '../demo/demoData';
-import { board, dropOff, endTrip, markAbsent, startTrip, type Result } from '../domain';
+import { board, cancelTrip, dropOff, endTrip, markAbsent, startTrip, type Result } from '../domain';
 import { setLocale } from '../i18n';
 import { downloadText, tripCsv, tripCsvFileName } from './tripExport';
 
@@ -98,5 +98,30 @@ describe('downloadText', () => {
     vi.advanceTimersByTime(1000);
     expect(revoke).toHaveBeenCalledWith('blob:x');
     vi.useRealTimers();
+  });
+});
+
+describe('tripCsv: cancelled trip', () => {
+  it('adds when and why it was cancelled, in the language', () => {
+    const c = must(cancelTrip(demoTrip('2026-12-10'), 'school_holiday', at('05:45')));
+    const lines = tripCsv(c, stopNames)
+      .replace(/^\uFEFF/, '')
+      .split('\r\n');
+    expect(lines.slice(0, 6)).toEqual([
+      'Route,Van 1 · morning',
+      'Date,2026-12-10',
+      'Started,',
+      'Ended,',
+      'Cancelled at,05:45',
+      'Cancel reason,school holiday or school closed'
+    ]);
+    expect(lines[11]).toBe('Aiman (demo),Taman Contoh,No trip,,,,');
+    expect(tripCsvFileName(c)).toBe('jemput-2026-12-10-demo-route.csv');
+    setLocale('ms');
+    expect(tripCsv(c, stopNames)).toContain('Sebab pembatalan,cuti sekolah atau sekolah ditutup');
+  });
+
+  it('has no cancel lines for an ended trip', () => {
+    expect(tripCsv(ended(), stopNames)).not.toContain('Cancel');
   });
 });

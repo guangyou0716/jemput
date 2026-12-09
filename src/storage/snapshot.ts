@@ -14,11 +14,14 @@ import {
   type DelayNotice,
   isDelayMinutes,
   isDelayReason,
+  isCancelReason,
+  isFinished,
   type RollCallEvent,
   type RollCallKind,
   type RosterEntry,
   type Trip,
-  type TripStatus
+  type TripStatus,
+  type CancelReason
 } from '../domain';
 import type { KeyValueStore } from './kv';
 
@@ -28,8 +31,10 @@ import type { KeyValueStore } from './kv';
  * 3: { setup, trip, history: Trip[] } (increment 8: past trips, newest first).
  * 4: same shape; a trip may carry `delayNotices` (increment 10). Bumped so an older build treats
  *    such data as newer (copied aside, not saved over) instead of silently dropping the notices.
+ * 5: same shape; a trip may be `cancelled` (with `cancelledAt` + `cancelReason`) and past trips may
+ *    be cancelled ones (increment 12). Bumped for the same reason as 4.
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 export const SNAPSHOT_KEY = 'snapshot';
 
 /** Everything the app keeps on the device. */
@@ -84,7 +89,7 @@ type ParseOutcome =
     };
 
 const DIRECTIONS: readonly Direction[] = ['to_school', 'to_home'];
-const STATUSES: readonly TripStatus[] = ['planned', 'running', 'ended'];
+const STATUSES: readonly TripStatus[] = ['planned', 'running', 'ended', 'cancelled'];
 const KINDS: readonly RollCallKind[] = ['boarded', 'dropped_off', 'absent', 'not_riding', 'undo'];
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -153,7 +158,17 @@ export function parseTrip(v: unknown): Trip | null {
 
   const startedAt = optionalInstant(v.startedAt);
   const endedAt = optionalInstant(v.endedAt);
-  if (!startedAt.ok || !endedAt.ok) return null;
+  const cancelledAt = optionalInstant(v.cancelledAt);
+  if (!startedAt.ok || !endedAt.ok || !cancelledAt.ok) return null;
+  // A cancelled trip never started, and says when and why it was cancelled; no other trip does.
+  let cancel: { cancelledAt: string; cancelReason: CancelReason } | undefined;
+  if (status === 'cancelled') {
+    if (cancelledAt.value === undefined || !isCancelReason(v.cancelReason)) return null;
+    if (startedAt.value !== undefined || endedAt.value !== undefined) return null;
+    cancel = { cancelledAt: cancelledAt.value, cancelReason: v.cancelReason };
+  } else if (cancelledAt.value !== undefined || v.cancelReason !== undefined) {
+    return null;
+  }
 
   const trip: Trip = {
     id,
@@ -165,7 +180,8 @@ export function parseTrip(v: unknown): Trip | null {
     roster: parsedRoster,
     events: parsedEvents,
     ...(startedAt.value !== undefined ? { startedAt: startedAt.value } : {}),
-    ...(endedAt.value !== undefined ? { endedAt: endedAt.value } : {})
+    ...(endedAt.value !== undefined ? { endedAt: endedAt.value } : {}),
+    ...(cancel ?? {})
   };
   const schedule = parseSchedule(v);
   if (!schedule) return null;
@@ -286,13 +302,13 @@ function parseSetup(v: unknown): Setup | null {
   return { routes, children };
 }
 
-/** Past trips: every entry must be a valid ended trip. Stored order and size are normalised. */
+/** Past trips: every entry must be a valid ended or cancelled trip. Stored order and size are normalised. */
 function parseHistory(v: unknown): Trip[] | null {
   if (!Array.isArray(v)) return null;
   const out: Trip[] = [];
   for (const h of v) {
     const trip = parseTrip(h);
-    if (!trip || trip.status !== 'ended') return null;
+    if (!trip || !isFinished(trip)) return null;
     out.push(trip);
   }
   return normalizeHistory(out, HISTORY_LIMIT);
@@ -313,12 +329,13 @@ export interface Defaults {
 /**
  * Migrations from version N to N + 1, keyed by N. Version 1 stored only the trip; the setup it
  * belonged to is the demo setup. Version 2 had no past trips: the history starts empty.
- * Version 3 had no delay notices: nothing to change.
+ * Version 3 had no delay notices and version 4 no cancelled trips: nothing to change.
  */
 const MIGRATIONS: Record<number, (data: unknown, defaults: Defaults) => unknown> = {
   1: (data, defaults) => (isRecord(data) ? { setup: defaults.setup, trip: data.trip } : data),
   2: (data) => (isRecord(data) ? { setup: data.setup, trip: data.trip, history: [] } : data),
-  3: (data) => data
+  3: (data) => data,
+  4: (data) => data
 };
 
 export function parseStored(raw: string, defaults: Defaults): ParseOutcome {

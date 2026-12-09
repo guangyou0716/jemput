@@ -7,7 +7,7 @@ ended while any child is still marked on board** ("no child left on the van").
 > **Synthetic data only.** Names such as "Aiman (demo)" and "Taman Contoh" are made up. The project does
 > not collect real children's data. No payments, no GPS tracking, no SMS/WhatsApp sending.
 
-Status: increment 3a (driver screen with on-device persistence in IndexedDB; installable, works offline).
+Status: increment 3b (driver screen + operator setup; on-device persistence in IndexedDB; installable, works offline; Playwright e2e + axe in CI).
 
 ## Why
 
@@ -70,7 +70,8 @@ Every change to the trip (start, roll call, undo, end, reset) is saved on the de
 key-value storage adapter (`src/storage`). After a reload, or when the app is reopened, the driver sees the same trip
 with the same roll call.
 
-- The stored document carries a `schemaVersion` (currently 1). Older formats would be migrated step by step; data written
+- The stored document carries a `schemaVersion` (currently 2: setup + trip). Older formats are migrated step by step
+  (format 1 stored only the trip; it is loaded with the demo setup); data written
   by a **newer** format is not used.
 - Stored data is validated before use (trip fields, calendar dates, ISO instants with a zone, roster children unique,
   event sequence numbers strictly increasing). Unknown extra fields are dropped.
@@ -84,6 +85,31 @@ with the same roll call.
 assets the page references; hashed assets are cache-first, page navigations network-first with the cached start page as
 the offline fallback. The roll call data itself lives in IndexedDB, so it is available offline too.
 
+## Operator setup (increment 3b)
+
+The **Operator setup** tab manages routes, their stops in driving order, and the children on each route (made-up names
+only). All changes go through pure domain rules in `src/domain/setup.ts`:
+
+- Route: name required (1-60 characters), unique ignoring case; direction to school (morning) or to home (afternoon).
+  A route can only be removed when no child is assigned to it (two-step confirmation).
+- Stops: added at the end of the driving order, renamed, moved earlier/later, removed only when no child uses the stop.
+  Stop names are unique on a route ignoring case.
+- Children: name required, must be on a stop of the chosen route; can be moved to another route/stop; can be made
+  inactive (kept, but not put on new trips).
+- Trips keep a snapshot of their roster, so setup changes never change an existing trip. **Reset demo trip** plans a fresh
+  trip from the current setup.
+
+| Operator setup, 390 px                          | Operator setup, 1280 px                           |
+| ----------------------------------------------- | ------------------------------------------------- |
+| ![Operator setup at 390 px](docs/setup-390.png) | ![Operator setup at 1280 px](docs/setup-1280.png) |
+
+## Browser tests (Playwright + axe)
+
+`npm run e2e` builds the app, serves the production build and runs Playwright in Chromium at 390 px and 1280 px:
+driver roll call with the end-of-trip refusal and reload persistence, offline reload through the service worker, corrupt
+saved data, operator setup (stop order, children, validation, persistence, next trip), and axe checks tagged WCAG 2.2 AA
+on the driver and setup screens. Every test fails on a console error. CI runs this as a separate job.
+
 ## Develop
 
 ```sh
@@ -94,15 +120,16 @@ npm run format:check # Prettier
 npm run typecheck    # vue-tsc
 npm test             # Vitest
 npm run build        # type-check + production build (static files in dist/)
+npm run e2e          # Playwright + axe browser tests (needs: npx playwright install chromium)
 ```
 
 ## Roadmap
 
 1. ✅ Core domain: routes, stops, children, trips, roll-call events, end-of-trip rule, unit + property tests.
 2. ✅ Driver screen (mobile-first): today's trip, big tap targets per child, "End trip" refused with the list of children still on board.
-3. ✅ 3a On-device persistence (IndexedDB) + offline app shell. Next: operator setup (routes, stops, children).
+3. ✅ 3a On-device persistence (IndexedDB) + offline app shell. ✅ 3b Operator setup (routes, stops in order, children).
 4. Parent "not riding today" with a cut-off time; parent trip status.
-5. EN / BM / 简体中文, Playwright e2e at phone width, axe accessibility checks, screenshots.
+5. EN / BM / 简体中文.
 
 ## License
 

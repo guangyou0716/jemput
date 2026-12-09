@@ -1,5 +1,11 @@
 import { createIndexedDbStore, createMemoryStore, type KeyValueStore } from './kv';
-import { loadSnapshot, saveSnapshot, type LoadResult, type Snapshot } from './snapshot';
+import {
+  loadSnapshot,
+  saveSnapshot,
+  type Defaults,
+  type LoadResult,
+  type Snapshot
+} from './snapshot';
 
 export interface LoadedState {
   readonly result: LoadResult;
@@ -15,11 +21,17 @@ export class Persistence {
   private queue: Promise<unknown> = Promise.resolve();
   private writable = true;
 
-  constructor(private readonly store: KeyValueStore) {}
+  constructor(
+    private readonly store: KeyValueStore,
+    /** Used when migrating older stored formats (e.g. format 1 had no setup). */
+    private readonly defaults: Defaults
+  ) {}
 
   /** Loads once. After unreadable data that could not be backed up, saving is switched off. */
   async load(now?: () => string): Promise<LoadedState> {
-    const result = await (now ? loadSnapshot(this.store, now) : loadSnapshot(this.store));
+    const result = await (now
+      ? loadSnapshot(this.store, this.defaults, now)
+      : loadSnapshot(this.store, this.defaults));
     const canOverwrite = result.status !== 'recovered' || result.backupSaved;
     this.writable = canOverwrite;
     return { result, canOverwrite };

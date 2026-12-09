@@ -4,6 +4,8 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.vue';
 import { SNAPSHOT_KEY } from './storage';
+import { startTrip } from './domain';
+import { demoTrip } from './demo/demoData';
 
 async function mountApp() {
   const w = mount(App);
@@ -103,5 +105,49 @@ describe('App persistence', () => {
     await putRaw(JSON.stringify({ schemaVersion: 99, data: {} }));
     const w = await mountApp();
     expect(w.find('[data-testid="storage-notice"]').text()).toContain('newer version');
+  });
+});
+
+describe('App: operator setup', () => {
+  it('keeps operator setup changes after a reload', async () => {
+    const first = await mountApp();
+    await first.find('[data-testid="tab-setup"]').trigger('click');
+    await first.find('#new-stop-name').setValue('Padang Contoh');
+    await first.find('[data-testid="add-stop"]').trigger('submit');
+    await first.find('#new-child-name').setValue('Devi (demo)');
+    await first.find('[data-testid="add-child"]').trigger('submit');
+    await settle();
+    first.unmount();
+
+    const again = await mountApp();
+    await again.find('[data-testid="tab-setup"]').trigger('click');
+    expect(again.findAll('li.stop .stop__name').map((s) => s.text())).toContain('4. Padang Contoh');
+    expect(again.findAll('.child__name').map((c) => c.text())).toContain('Devi (demo)');
+  });
+
+  it('uses the current setup for the next trip after "Reset demo trip"', async () => {
+    const w = await mountApp();
+    await w.find('[data-testid="start"]').trigger('click');
+    await w.find('[data-testid="end"]').trigger('click');
+    await w.find('[data-testid="tab-setup"]').trigger('click');
+    await w.find('#new-child-name').setValue('Devi (demo)');
+    await w.find('[data-testid="add-child"]').trigger('submit');
+    await w.find('[data-testid="tab-driver"]').trigger('click');
+    // The existing (ended) trip keeps its snapshot.
+    expect(w.findAll('.child__name').map((c) => c.text())).not.toContain('Devi (demo)');
+    await w.find('[data-testid="reset"]').trigger('click');
+    expect(w.find('[data-testid="trip-status"]').text()).toBe('Not started');
+    expect(w.findAll('.child__name').map((c) => c.text())).toContain('Devi (demo)');
+  });
+
+  it('loads a trip saved by increment 3a (format 1) with the demo setup', async () => {
+    const started = startTrip(demoTrip(), '2026-12-10T06:30:00+08:00');
+    if (!started.ok) throw new Error(started.error.message);
+    await putRaw(JSON.stringify({ schemaVersion: 1, data: { trip: started.value } }));
+    const w = await mountApp();
+    expect(w.find('[data-testid="trip-status"]').text()).toBe('Running');
+    expect(w.find('[data-testid="storage-notice"]').exists()).toBe(false);
+    await w.find('[data-testid="tab-setup"]').trigger('click');
+    expect(w.findAll('li.stop .stop__name')).toHaveLength(3);
   });
 });

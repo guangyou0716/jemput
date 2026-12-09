@@ -7,7 +7,7 @@ ended while any child is still marked on board** ("no child left on the van").
 > **Synthetic data only.** Names such as "Aiman (demo)" and "Taman Contoh" are made up. The project does
 > not collect real children's data. No payments, no GPS tracking, no SMS/WhatsApp sending.
 
-Status: increment 2 (first driver screen, mobile-first, in-memory demo trip).
+Status: increment 3a (driver screen with on-device persistence in IndexedDB; installable, works offline).
 
 ## Why
 
@@ -17,7 +17,7 @@ jemput makes that rule part of the domain logic, with tests that prove it.
 
 ## Stack
 
-- **Vue 3 + TypeScript + Vite**, built as a mobile-first installable PWA (later increments).
+- **Vue 3 + TypeScript + Vite**, built as a mobile-first installable PWA (web manifest + service worker).
 - Domain logic in pure TypeScript (`src/domain`): no framework, no DOM, no clock access (callers pass times),
   so it runs the same in the browser (offline) and in unit tests.
 - Vitest for unit and property tests; ESLint + Prettier; GitHub Actions on Node 22 and 24.
@@ -64,6 +64,26 @@ not block ending.
 
 Screenshots: headless Chromium at 390 px wide, synthetic demo data.
 
+## On-device persistence and offline (increment 3a)
+
+Every change to the trip (start, roll call, undo, end, reset) is saved on the device in **IndexedDB** through a small
+key-value storage adapter (`src/storage`). After a reload, or when the app is reopened, the driver sees the same trip
+with the same roll call.
+
+- The stored document carries a `schemaVersion` (currently 1). Older formats would be migrated step by step; data written
+  by a **newer** format is not used.
+- Stored data is validated before use (trip fields, calendar dates, ISO instants with a zone, roster children unique,
+  event sequence numbers strictly increasing). Unknown extra fields are dropped.
+- If the saved data is corrupt or from a newer format, it is **copied aside** (key `snapshot.unreadable.<time>`), never
+  deleted, and the demo trip is loaded with a short notice. If even that copy cannot be written, saving is switched off
+  for the session so the unreadable data is not overwritten.
+- If IndexedDB is unavailable, the app still works from memory and says that the trip resets on reload.
+
+**Offline / installable:** `public/manifest.webmanifest` (name, theme colour, 192 px, 512 px and maskable icons) and
+`public/sw.js`, a small service worker (production build only). On install it precaches the start page and the build
+assets the page references; hashed assets are cache-first, page navigations network-first with the cached start page as
+the offline fallback. The roll call data itself lives in IndexedDB, so it is available offline too.
+
 ## Develop
 
 ```sh
@@ -80,7 +100,7 @@ npm run build        # type-check + production build (static files in dist/)
 
 1. ✅ Core domain: routes, stops, children, trips, roll-call events, end-of-trip rule, unit + property tests.
 2. ✅ Driver screen (mobile-first): today's trip, big tap targets per child, "End trip" refused with the list of children still on board.
-3. Operator setup (routes, stops, children) with local storage (IndexedDB), offline roll call.
+3. ✅ 3a On-device persistence (IndexedDB) + offline app shell. Next: operator setup (routes, stops, children).
 4. Parent "not riding today" with a cut-off time; parent trip status.
 5. EN / BM / 简体中文, Playwright e2e at phone width, axe accessibility checks, screenshots.
 

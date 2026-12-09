@@ -19,7 +19,11 @@ const props = defineProps<{
   initialTrip: Trip;
   stopNames?: Record<string, string>;
   now?: () => string;
+  /** Trip restored by "Reset demo trip" (defaults to the trip the screen started with). */
+  resetTrip?: Trip;
 }>();
+
+const emit = defineEmits<{ change: [trip: Trip] }>();
 
 function stopName(stopId: string): string {
   return props.stopNames?.[stopId] ?? stopId;
@@ -68,6 +72,7 @@ function stateOf(childId: string): ChildState {
 function apply(r: Result<Trip>, success = '') {
   if (r.ok) {
     trip.value = r.value;
+    emit('change', r.value);
     message.value = success;
     messageKind.value = 'info';
     announced.value = '';
@@ -101,7 +106,9 @@ function onEnd() {
   apply(endTrip(trip.value, clock()));
 }
 function onReset() {
-  trip.value = props.initialTrip;
+  const fresh = props.resetTrip ?? props.initialTrip;
+  trip.value = fresh;
+  emit('change', fresh);
   message.value = '';
   announced.value = '';
 }

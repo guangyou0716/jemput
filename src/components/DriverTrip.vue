@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
+import DelayPanel from './DelayPanel.vue';
 import NextTripForm from './NextTripForm.vue';
 import {
   board,
@@ -11,10 +12,12 @@ import {
   endTrip,
   markAbsent,
   planNextTrip,
+  postDelay,
   startTrip,
   summarize,
   undoLast,
   type ChildState,
+  type DelayReason,
   type Result,
   type RosterEntry,
   type Setup,
@@ -126,6 +129,16 @@ function onUndo(id: string) {
 function onEnd() {
   apply(endTrip(trip.value, clock()));
 }
+function onDelay(minutes: number, reason: DelayReason) {
+  const r = postDelay(trip.value, minutes, reason, clock());
+  apply(r);
+  if (r.ok && minutes > 0) {
+    message.value = () =>
+      t('driver.delay_sent', { n: minutes, reason: t(`delay.reason.${reason}` as MessageKey) });
+  } else if (r.ok) {
+    message.value = () => t('driver.delay_cleared');
+  }
+}
 /** A planned trip with nothing recorded yet can still move to another route or date. */
 const replannable = computed(() => canReplan(trip.value));
 /** Date offered for the next trip: today after a trip ended, else the planned trip's date. */
@@ -207,6 +220,8 @@ function onPlanNext(routeId: string, date: string) {
         />
       </details>
     </div>
+
+    <DelayPanel v-if="trip.status !== 'ended'" :trip="trip" @send="onDelay" />
 
     <div v-if="lateNotices.length" class="late-notices" data-testid="late-notices">
       <strong>{{ t('driver.late_title') }}</strong>

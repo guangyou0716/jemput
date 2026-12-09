@@ -6,6 +6,7 @@ import {
   HISTORY_LIMIT,
   markAbsent,
   parentNotRiding,
+  postDelay,
   startTrip,
   type Setup
 } from '../domain';
@@ -306,18 +307,18 @@ describe('schema version 3 (past trips)', () => {
     });
   });
 
-  it('migrates a version 1 document all the way to version 3', () => {
+  it('migrates a version 1 document all the way to the current version', () => {
     const trip = runningTrip();
     const parsed = parseStored(JSON.stringify({ schemaVersion: 1, data: { trip } }), DEFAULTS);
     expect(parsed).toEqual({ ok: true, snapshot: { setup: demoSetup(), trip, history: [] } });
   });
 
-  it('round-trips past trips and writes format 3', async () => {
+  it('round-trips past trips and writes format 4', async () => {
     const store = createMemoryStore();
     const history = [endedTrip('2026-12-09'), endedTrip('2026-12-08')];
     await saveSnapshot(store, { setup, trip: demoTrip('2026-12-10'), history });
     const raw = JSON.parse((await store.get(SNAPSHOT_KEY)) ?? '{}') as { schemaVersion: number };
-    expect(raw.schemaVersion).toBe(3);
+    expect(raw.schemaVersion).toBe(4);
     expect(await loadSnapshot(store, DEFAULTS)).toEqual({
       status: 'loaded',
       snapshot: { setup, trip: demoTrip('2026-12-10'), history }
@@ -342,6 +343,48 @@ describe('schema version 3 (past trips)', () => {
     ['a damaged past trip', [{ id: 'x' }]]
   ])('treats a version 3 document with %s as corrupt', (_label, history) => {
     const doc = { schemaVersion: 3, data: { setup, trip: demoTrip('2026-12-10'), history } };
+    expect(parseStored(JSON.stringify(doc), DEFAULTS)).toMatchObject({ ok: false, key: 'damaged' });
+  });
+});
+
+describe('delay notices in storage (format 4)', () => {
+  function delayedTrip() {
+    const r = postDelay(demoTrip('2026-12-10'), 15, 'traffic', '2026-12-10T06:20:00+08:00');
+    if (!r.ok) throw new Error(r.error.message);
+    return r.value;
+  }
+
+  it('round-trips a trip with delay notices', async () => {
+    const store = createMemoryStore();
+    const trip = delayedTrip();
+    await saveSnapshot(store, { setup, trip, history: [] });
+    expect(await loadSnapshot(store, DEFAULTS)).toEqual({
+      status: 'loaded',
+      snapshot: { setup, trip, history: [] }
+    });
+  });
+
+  it('reads a format 3 document unchanged (no delay notices)', () => {
+    const trip = runningTrip();
+    const doc = { schemaVersion: 3, data: { setup, trip, history: [] } };
+    expect(parseStored(JSON.stringify(doc), DEFAULTS)).toEqual({
+      ok: true,
+      snapshot: { setup, trip, history: [] }
+    });
+  });
+
+  it.each([
+    ['not an array', {}],
+    [
+      'minutes out of range',
+      [{ minutes: 121, reason: 'traffic', at: '2026-12-10T06:20:00+08:00' }]
+    ],
+    ['minutes not whole', [{ minutes: 7.5, reason: 'traffic', at: '2026-12-10T06:20:00+08:00' }]],
+    ['unknown reason', [{ minutes: 10, reason: 'aliens', at: '2026-12-10T06:20:00+08:00' }]],
+    ['time without a zone', [{ minutes: 10, reason: 'traffic', at: '2026-12-10T06:20:00' }]]
+  ])('treats delay notices that are %s as damaged', (_label, delayNotices) => {
+    const trip = { ...demoTrip('2026-12-10'), delayNotices };
+    const doc = { schemaVersion: 4, data: { setup, trip, history: [] } };
     expect(parseStored(JSON.stringify(doc), DEFAULTS)).toMatchObject({ ok: false, key: 'damaged' });
   });
 });

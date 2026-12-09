@@ -79,6 +79,14 @@ const items = computed(() =>
               t('history.times', { start: hhmm(item.trip.startedAt), end: hhmm(item.trip.endedAt) })
             }}
           </p>
+          <p v-if="item.trip.delayNotices?.length" class="muted" data-testid="history-delays">
+            {{
+              t('history.delays', {
+                n: item.trip.delayNotices.length,
+                time: hhmm(item.trip.delayNotices[item.trip.delayNotices.length - 1]!.at)
+              })
+            }}
+          </p>
           <ul class="history__children" :aria-label="t('history.children')">
             <li v-for="c in item.children" :key="c.childId" data-testid="history-child">
               <span class="history__name">{{ c.name }}</span>

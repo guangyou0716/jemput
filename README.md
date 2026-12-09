@@ -11,7 +11,7 @@ browser and is saved only on your device. The demo opens on **today's trip** (Ma
 > **Synthetic data only.** Names such as "Aiman (demo)" and "Taman Contoh" are made up. The project does
 > not collect real children's data. No payments, no GPS tracking, no SMS/WhatsApp sending.
 
-Status: increment 4 (driver, parent and operator setup screens in **English, Bahasa Melayu and 简体中文**; parent "not riding today" with a cut-off; on-device persistence in IndexedDB; installable, works offline; Playwright e2e + axe in CI).
+Status: increment 10 (driver, parent and operator setup screens in **English, Bahasa Melayu and 简体中文**; parent "not riding today" with a cut-off; driver delay notice to parents; on-device persistence in IndexedDB; installable, works offline; Playwright e2e + axe in CI).
 
 ## Why
 
@@ -74,9 +74,9 @@ Every change to the trip (start, roll call, undo, end, next trip) is saved on th
 key-value storage adapter (`src/storage`). After a reload, or when the app is reopened, the driver sees the same trip
 with the same roll call.
 
-- The stored document carries a `schemaVersion` (currently 3: setup + trip + past trips). Older formats are migrated
-  step by step (format 1 stored only the trip; it is loaded with the demo setup; format 2 had no past trips, so the
-  history starts empty); data written
+- The stored document carries a `schemaVersion` (currently 4: setup + trip + past trips; trips may carry delay
+  notices). Older formats are migrated step by step (format 1 stored only the trip; it is loaded with the demo setup;
+  format 2 had no past trips, so the history starts empty; format 3 had no delay notices); data written
   by a **newer** format is not used.
 - Stored data is validated before use (trip fields, calendar dates, ISO instants with a zone, roster children unique,
   event sequence numbers strictly increasing). Unknown extra fields are dropped.
@@ -187,6 +187,25 @@ route or date is not kept (nothing was recorded on it). Two runs of the same rou
   update), this tab stops saving and asks to reload, so it never overwrites that data. If two tabs change something
   at the very same moment, the later save wins and both tabs then show it.
 
+## Delay notice (increment 10)
+
+The driver can tell the parents of a trip that the van is running late: **Tell parents about a delay**, pick about
+5-60 minutes and a reason (traffic, weather, van check, other), **Send delay notice**. Parents see a banner with the
+delay, the reason and when it was sent; for a trip that has not started and has a scheduled departure, they also see
+the expected departure (scheduled time + delay, Malaysia time, crossing midnight correctly). **Back on schedule**
+clears it, and parents then see that instead. The roll call is never changed by a delay notice.
+
+Rules (in `src/domain/delay.ts`, unit-tested): allowed while the trip is planned or running, refused after it ends;
+whole minutes from 0 to 120 (0 = back on schedule, refused when no delay is in force); every notice is kept in the
+trip (the latest is current), so past trips show how many were sent. A planned trip that parents were told about is
+no longer moved to another route or day. Storage moved to format 4 so that an older build treats data with delay
+notices as newer (kept aside, never saved over) instead of silently dropping them. It is in-app only: nothing is sent
+by SMS, WhatsApp or push.
+
+| Driver sends a delay notice (390 px)                                                        | Parent sees the delay and the expected departure (390 px)                                |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| ![Driver screen with a delay notice in force and the delay form](docs/driver-delay-390.png) | ![Parent screen with the delay banner and expected departure](docs/parent-delay-390.png) |
+
 ## Browser tests (Playwright + axe)
 
 `npm run e2e` builds the app, serves the production build and runs Playwright in Chromium at 390 px and 1280 px:
@@ -233,6 +252,7 @@ npm run e2e          # Playwright + axe browser tests (needs: npx playwright ins
 8. ✅ Parent trip timeline (boarded / dropped-off / absent times).
 9. ✅ Past trips kept on the device (read only, latest 30; storage format 3 with migration from format 2).
 10. ✅ "Today" follows midnight while open; open tabs pick up each other's saves instead of overwriting them.
+11. ✅ In-app delay notice from the driver to the parents of a trip (expected departure, back on schedule; storage format 4).
 
 ## License
 

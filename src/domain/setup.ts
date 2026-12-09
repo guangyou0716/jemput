@@ -367,6 +367,9 @@ export function planNextTrip(setup: Setup, routeId: string, date: string): Resul
  */
 export function canReplan(trip: Trip): boolean {
   return (
-    trip.status === 'planned' && trip.events.length === 0 && (trip.parentNotices ?? []).length === 0
+    trip.status === 'planned' &&
+    trip.events.length === 0 &&
+    (trip.parentNotices ?? []).length === 0 &&
+    (trip.delayNotices ?? []).length === 0
   );
 }

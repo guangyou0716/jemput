@@ -7,3 +7,4 @@ export * from './trip';
 export * from './dates';
 export * from './timeline';
 export * from './history';
+export * from './delay';

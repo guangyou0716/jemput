@@ -54,6 +54,15 @@ async function tour(w: W): Promise<string[]> {
   await click(w, 'start');
   await w.find('button[aria-label$="Aiman (demo)"]').trigger('click');
   await flushPromises();
+  // Delay notice: the driver's panel, form and "sent" message, then the parent's banner.
+  await w.find('[data-testid="delay-form"]').trigger('submit');
+  await flushPromises();
+  seen.push(pageText(w));
+  await click(w, 'tab-parent');
+  seen.push(pageText(w));
+  await click(w, 'tab-driver');
+  await click(w, 'delay-clear');
+  seen.push(pageText(w));
   await click(w, 'end');
   seen.push(pageText(w));
   await click(w, 'tab-parent');
@@ -150,7 +159,7 @@ describe('App: languages', () => {
     setLocale(l);
     const w = await mountApp();
     const screens = await tour(w);
-    expect(screens).toHaveLength(6);
+    expect(screens).toHaveLength(9);
     screens.forEach((text, i) => {
       const hit = text.match(ENGLISH);
       expect(

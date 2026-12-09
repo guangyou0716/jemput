@@ -12,6 +12,9 @@ export const ms: Record<MessageKey, string> = {
   'app.not_persistent':
     'Pelayar ini tidak membenarkan simpanan pada peranti; perubahan hilang apabila dimuat semula.',
   'app.save_failed': 'Perubahan terkini tidak dapat disimpan pada peranti ini.',
+  'app.synced': 'Dikemas kini dengan perubahan yang disimpan dalam tab lain.',
+  'app.other_tab_unusable':
+    'Tab lain menyimpan data yang tidak dapat digunakan oleh tab ini (mungkin versi lebih baharu). Perubahan di sini tidak akan disimpan; sila muat semula halaman.',
   'tab.driver': 'Pemandu',
   'tab.parent': 'Ibu bapa',
   'tab.setup': 'Tetapan pengendali',

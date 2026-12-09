@@ -1,9 +1,11 @@
 import { createIndexedDbStore, createMemoryStore, type KeyValueStore } from './kv';
 import {
   loadSnapshot,
+  readSnapshot,
   saveSnapshot,
   type Defaults,
   type LoadResult,
+  type ReadResult,
   type Snapshot
 } from './snapshot';
 
@@ -47,6 +49,18 @@ export class Persistence {
     const next = this.queue.then(() => saveSnapshot(this.store, snapshot));
     this.queue = next.catch(() => undefined);
     return next;
+  }
+
+  /**
+   * Another tab saved: waits for this tab's own queued saves, then reads what is stored now.
+   * If the stored data cannot be used (e.g. a newer version wrote it), saving is switched off so
+   * this tab never overwrites it; the user is asked to reload.
+   */
+  async readLatest(): Promise<ReadResult> {
+    await this.flush();
+    const result = await readSnapshot(this.store, this.defaults);
+    if (result.status === 'unusable') this.writable = false;
+    return result;
   }
 
   /** Waits until all queued saves have finished. */

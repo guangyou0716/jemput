@@ -11,6 +11,9 @@ export const zh: Record<MessageKey, string> = {
   'app.recovered_not_saved': '{message}本次会话中的更改不会被保存。',
   'app.not_persistent': '此浏览器不允许在设备上保存；重新加载后更改会丢失。',
   'app.save_failed': '最新的更改无法保存到此设备。',
+  'app.synced': '已更新为另一个标签页中保存的更改。',
+  'app.other_tab_unusable':
+    '另一个标签页保存了此标签页无法使用的数据（可能是更新的版本）。此处的更改不会被保存，请重新加载页面。',
   'tab.driver': '司机',
   'tab.parent': '家长',
   'tab.setup': '运营设置',

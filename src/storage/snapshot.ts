@@ -408,6 +408,30 @@ export async function loadSnapshot(
   };
 }
 
+export type ReadResult =
+  | { readonly status: 'empty' }
+  | { readonly status: 'loaded'; readonly snapshot: Snapshot }
+  /** Saved data could not be read or used (for example written by a newer version). Nothing is changed. */
+  | { readonly status: 'unusable'; readonly key: StorageMessageKey };
+
+/**
+ * Reads the saved snapshot without side effects (no backup copy). Used to pick up what another
+ * open tab saved; the first load of a session uses `loadSnapshot`, which keeps unreadable data aside.
+ */
+export async function readSnapshot(store: KeyValueStore, defaults: Defaults): Promise<ReadResult> {
+  let raw: string | null;
+  try {
+    raw = await store.get(SNAPSHOT_KEY);
+  } catch {
+    return { status: 'unusable', key: 'unreadable' };
+  }
+  if (raw === null) return { status: 'empty' };
+  const parsed = parseStored(raw, defaults);
+  return parsed.ok
+    ? { status: 'loaded', snapshot: parsed.snapshot }
+    : { status: 'unusable', key: parsed.key };
+}
+
 /** Saves the snapshot. Returns false (never throws) if the device refused to store it. */
 export async function saveSnapshot(store: KeyValueStore, snapshot: Snapshot): Promise<boolean> {
   try {

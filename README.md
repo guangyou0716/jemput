@@ -156,6 +156,14 @@ otherwise English. `<html lang>` follows the choice (`en`, `ms`, `zh-Hans`), as 
 - Dates are stored as ISO `YYYY-MM-DD` and shown per language with `Intl` (`en-MY`, `ms-MY`, `zh-CN`), e.g.
   "Thursday, 10 December 2026" / "Khamis, 10 Disember 2026" / "2026年12月10日星期四".
 
+## Parent trip timeline (increment 7)
+
+Each child on the **Parent** tab shows what happened on the trip, oldest first, in Malaysia time: trip started,
+boarded the van, dropped off, marked absent by the driver, not riding (told by parent), trip ended. It is derived from
+the append-only roll-call log (`childTimeline` in `src/domain/timeline.ts`); an **Undo** removes the child's latest
+event from the timeline exactly as it does from the roll call. Shown in EN / BM / 简体中文, as an ordered list
+(`<ol>`, one `<time datetime>` per line).
+
 ## Browser tests (Playwright + axe)
 
 `npm run e2e` builds the app, serves the production build and runs Playwright in Chromium at 390 px and 1280 px:
@@ -199,7 +207,7 @@ npm run e2e          # Playwright + axe browser tests (needs: npx playwright ins
 5. ✅ EN / BM / 简体中文 (language switcher, saved on the device).
 6. ✅ Browser-only demo on Cloudflare Workers static assets.
 7. ✅ Today's trip (Malaysia time), driver picks route and date for the next trip, dates shown per language.
-8. Parent trip timeline (boarded / dropped-off / absent times).
+8. ✅ Parent trip timeline (boarded / dropped-off / absent times).
 
 ## License
 

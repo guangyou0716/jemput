@@ -171,6 +171,14 @@ describe("App: today's trip (clock pinned)", () => {
     await w.find('[data-testid="tab-parent"]').trigger('click');
     expect(w.find('[data-testid="parent-trip-date"]').text()).toBe('Thursday, 10 December 2026');
     expect(w.find('[data-testid="parent-trip-today"]').exists()).toBe(true);
+    // The date and the "(Today)" label are separated by a space on both screens.
+    expect(w.find('[data-testid="parent-trip-date"]').element.parentElement?.textContent).toMatch(
+      /2026 \(Today\) · /
+    );
+    await w.find('[data-testid="tab-driver"]').trigger('click');
+    expect(w.find('[data-testid="trip-date"]').element.parentElement?.textContent).toMatch(
+      /2026 \(Today\) · /
+    );
   });
 
   it("parent 'not riding' changes today's list before the cut-off", async () => {

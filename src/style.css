@@ -20,3 +20,34 @@ main {
   margin: 0 auto;
   padding: 1rem;
 }
+
+/*
+ * Printing one past trip ("Print" in Past trips): only that trip is shown on paper. The page is
+ * left as it is on screen; the class is removed after printing.
+ */
+@media print {
+  html.printing-trip body * {
+    visibility: hidden;
+  }
+  html.printing-trip [data-print-target='true'],
+  html.printing-trip [data-print-target='true'] * {
+    visibility: visible;
+  }
+  html.printing-trip [data-print-target='true'] {
+    position: absolute;
+    inset: 0 0 auto 0;
+    border: 0 !important;
+  }
+  html.printing-trip summary {
+    list-style: none;
+  }
+  html.printing-trip [data-print-target='true'] li {
+    break-inside: avoid;
+  }
+  /* Hidden content still takes space; collapse it so no blank pages follow the trip. The trip is
+     positioned against the page, so it is not clipped by this. */
+  html.printing-trip body > * {
+    height: 0;
+    overflow: hidden;
+  }
+}

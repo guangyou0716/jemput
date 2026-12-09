@@ -11,7 +11,7 @@ browser and is saved only on your device. The demo opens on **today's trip** (Ma
 > **Synthetic data only.** Names such as "Aiman (demo)" and "Taman Contoh" are made up. The project does
 > not collect real children's data. No payments, no GPS tracking, no SMS/WhatsApp sending.
 
-Status: increment 10 (driver, parent and operator setup screens in **English, Bahasa Melayu and 简体中文**; parent "not riding today" with a cut-off; driver delay notice to parents; on-device persistence in IndexedDB; installable, works offline; Playwright e2e + axe in CI).
+Status: increment 11 (driver, parent and operator setup screens in **English, Bahasa Melayu and 简体中文**; parent "not riding today" with a cut-off; driver delay notice to parents; past trips as CSV or printed; on-device persistence in IndexedDB; installable, works offline; Playwright e2e + axe in CI).
 
 ## Why
 
@@ -206,6 +206,23 @@ by SMS, WhatsApp or push.
 | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | ![Driver screen with a delay notice in force and the delay form](docs/driver-delay-390.png) | ![Parent screen with the delay banner and expected departure](docs/parent-delay-390.png) |
 
+## Export or print a past trip (increment 11)
+
+Each past trip has **Download CSV** and **Print**:
+
+- **CSV** (in the current language): route, date, start/end time and counts, then one row per child in route order with
+  the stop, final state and the time of each step that still counts (boarded, dropped off, marked absent, parent "not
+  riding"; undone steps are left out). UTF-8 with a byte order mark so Excel shows BM/中文 correctly; fields are
+  quoted per RFC 4180, and names that start with `=`, `+`, `-` or `@` get a leading apostrophe so a spreadsheet does
+  not run them as formulas (CSV injection). The file is made in the browser (`Blob`); nothing is uploaded.
+- **Print** (or save as PDF from the print dialog): only that trip is printed, without buttons; the rest of the page is
+  hidden and collapsed so no blank pages follow (a Playwright test checks that a short trip is one A4 page).
+
+Rows come from `tripReport(trip)` in `src/domain/report.ts` (derived from the roll-call log); CSV helpers are in
+`src/app/csv.ts` and `src/app/tripExport.ts`.
+
+![A printed past trip: date, route, counts and each child's final state and times](docs/past-trip-print.png)
+
 ## Browser tests (Playwright + axe)
 
 `npm run e2e` builds the app, serves the production build and runs Playwright in Chromium at 390 px and 1280 px:
@@ -253,6 +270,7 @@ npm run e2e          # Playwright + axe browser tests (needs: npx playwright ins
 9. ✅ Past trips kept on the device (read only, latest 30; storage format 3 with migration from format 2).
 10. ✅ "Today" follows midnight while open; open tabs pick up each other's saves instead of overwriting them.
 11. ✅ In-app delay notice from the driver to the parents of a trip (expected departure, back on schedule; storage format 4).
+12. ✅ Past trip as CSV (language-aware, CSV-injection safe) or printed on its own.
 
 ## License
 

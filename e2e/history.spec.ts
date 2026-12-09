@@ -55,7 +55,11 @@ test('an ended trip is kept as a past trip, read only, after a reload', async ({
     'Not marked',
     'Not marked'
   ]);
-  await expect(page.getByTestId('history').getByRole('button')).toHaveCount(0);
+  // Read only: the only buttons export or print the past trip.
+  await expect(page.getByTestId('history').getByRole('button')).toHaveText([
+    'Download CSV',
+    'Print'
+  ]);
   await noViolations(page, 'driver with an open past trip');
   await noOverflow(page, 'driver with an open past trip');
 

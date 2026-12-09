@@ -272,8 +272,12 @@ describe('App: past trips (clock pinned)', () => {
       'Not marked'
     ]);
     expect(children[0]?.text()).toContain('Boarded the van 06:30 · Dropped off 06:30');
-    // Read only: no buttons inside the history.
-    expect(again.find('[data-testid="history"]').findAll('button')).toHaveLength(0);
+    // Read only: the only buttons in the history export or print it; none changes data.
+    const buttons = again.find('[data-testid="history"]').findAll('button');
+    expect(buttons.map((b) => b.attributes('data-testid')).sort()).toEqual([
+      'history-csv',
+      'history-print'
+    ]);
     // Shown on the parent screen too, not on operator setup.
     await again.find('[data-testid="tab-parent"]').trigger('click');
     expect(again.findAll('[data-testid="history-item"]')).toHaveLength(1);

@@ -39,7 +39,7 @@ const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1
 const ENGLISH_WORDS =
   /\b(the|is|are|and|of|to|for|with|this|trip|child|children|route|routes|stop|stops|driver|parent|parents|not|board|cannot|already|saved|added|removed|please|start|end|edit|remove|save|cancel|name|add|yes|no|on|at|by|loading|language|morning|afternoon|school|home)\b/i;
 /** ASCII words allowed in Chinese text: product name and technical formats. */
-const ZH_ASCII_ALLOWED = new Set(['jemput', 'JSON', 'ISO', 'ID', 'HH', 'MM', 'YYYY', 'DD']);
+const ZH_ASCII_ALLOWED = new Set(['jemput', 'JSON', 'ISO', 'ID', 'HH', 'MM', 'YYYY', 'DD', 'CSV']);
 
 function fill(text: string): string {
   return text.replace(/\{\w+\}/g, '');

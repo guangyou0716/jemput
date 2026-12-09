@@ -4,6 +4,9 @@ School van (**van sekolah**) roll-call app for the driver and parents. The drive
 per trip (boarded, dropped off, absent), a parent can say "not riding today", and a trip **cannot be
 ended while any child is still marked on board** ("no child left on the van").
 
+**Live demo (browser-only, synthetic data): https://jemput-demo.guangyou.workers.dev** — everything runs in your
+browser and is saved only on your device; **Reset demo trip** on the driver screen starts again.
+
 > **Synthetic data only.** Names such as "Aiman (demo)" and "Taman Contoh" are made up. The project does
 > not collect real children's data. No payments, no GPS tracking, no SMS/WhatsApp sending.
 
@@ -149,6 +152,19 @@ saved data, operator setup (stop order, children, validation, persistence, next 
 on the driver, parent and setup screens, language switching (BM/ZH, reload keeps the choice) and axe in BM and ZH.
 Every test fails on a console error. CI runs this as a separate job.
 
+## Browser-only demo (increment 5)
+
+https://jemput-demo.guangyou.workers.dev is the production build (`dist/`) served as static files by Cloudflare Workers
+static assets (`wrangler.demo.jsonc`, Worker `jemput-demo`): no Worker code, no server, no database, no sign-in. Data
+stays in the visitor's browser (IndexedDB). Deploy: `npm run build && npx wrangler deploy -c wrangler.demo.jsonc`
+(needs Cloudflare credentials in the environment).
+
+- Missing paths return a real 404 (no single-page fallback), so a missing `/assets/<hash>.js` can never be answered
+  with `index.html` and then kept by the service worker's cache-first asset cache.
+- `public/_headers` adds a strict Content-Security-Policy (no `unsafe-inline`), `nosniff`, `no-referrer`, a
+  Permissions-Policy and frame denial. `e2e/csp.spec.ts` runs the app under that CSP and fails on any violation, inline
+  script or inline style attribute.
+
 ## Develop
 
 ```sh
@@ -169,7 +185,7 @@ npm run e2e          # Playwright + axe browser tests (needs: npx playwright ins
 3. ✅ 3a On-device persistence (IndexedDB) + offline app shell. ✅ 3b Operator setup (routes, stops in order, children).
 4. ✅ Parent "not riding today" with a cut-off time; parent trip status.
 5. ✅ EN / BM / 简体中文 (language switcher, saved on the device).
-6. Browser-only demo deploy.
+6. ✅ Browser-only demo on Cloudflare Workers static assets.
 
 ## License
 

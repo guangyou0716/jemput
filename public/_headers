@@ -1,0 +1,8 @@
+# Response headers for the Cloudflare static-assets demo (wrangler.demo.jsonc). Not served as a file there.
+# The app has no inline scripts or inline style attributes, so a strict CSP works (checked by e2e/csp.spec.ts).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=()
+  X-Frame-Options: DENY

@@ -1,0 +1,15 @@
+// Browser-only demo: static files from `npm run build` (dist/), served by Cloudflare Workers static assets.
+// No Worker code, no server, no database: all data stays in the visitor's browser (IndexedDB), synthetic only.
+// Deploy (needs Cloudflare credentials in the environment): npm run build && npx wrangler deploy -c wrangler.demo.jsonc
+//
+// not_found_handling is deliberately left at the default (a real 404): with a single-page-application
+// fallback a missing /assets/<hash>.js would be answered with index.html (200 text/html), and the
+// service worker caches /assets/ responses cache-first, so a wrong file could stick in the cache.
+{
+  "name": "jemput-demo",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist"
+  }
+}

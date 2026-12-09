@@ -7,7 +7,7 @@ ended while any child is still marked on board** ("no child left on the van").
 > **Synthetic data only.** Names such as "Aiman (demo)" and "Taman Contoh" are made up. The project does
 > not collect real children's data. No payments, no GPS tracking, no SMS/WhatsApp sending.
 
-Status: increment 1 (core domain + app shell). The driver screen is next.
+Status: increment 2 (first driver screen, mobile-first, in-memory demo trip).
 
 ## Why
 
@@ -50,6 +50,20 @@ undo: takes back that child's latest effective event
 not block ending: the rule is about children recorded as on board. Undoing a drop-off puts the child back
 on board and blocks ending again.
 
+## Driver screen (increment 2)
+
+The driver opens today's trip, taps **Start trip**, then marks each child **Boarded**, **Dropped off** or
+**Absent** (grouped by stop, in driving order). **Undo** takes back a mis-tap for that child. While anyone is
+still on board, the screen shows "Cannot end the trip yet. Still on board: …" and tapping **End trip** is
+refused by the domain rule (announced to screen readers). Children never marked are listed as a note; they do
+not block ending.
+
+| Not started                                                          | End refused: children on board                                                   | Nobody on board                                                                 | Ended                                |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------ |
+| ![Driver screen before the trip starts](docs/driver-not-started.png) | ![End trip refused while two children are on board](docs/driver-end-blocked.png) | ![Nobody on board; unmarked children listed as a note](docs/driver-can-end.png) | ![Trip ended](docs/driver-ended.png) |
+
+Screenshots: headless Chromium at 390 px wide, synthetic demo data.
+
 ## Develop
 
 ```sh
@@ -65,7 +79,7 @@ npm run build        # type-check + production build (static files in dist/)
 ## Roadmap
 
 1. ✅ Core domain: routes, stops, children, trips, roll-call events, end-of-trip rule, unit + property tests.
-2. Driver screen (mobile-first): today's trip, big tap targets per child, "End trip" blocked with the list of children still on board.
+2. ✅ Driver screen (mobile-first): today's trip, big tap targets per child, "End trip" refused with the list of children still on board.
 3. Operator setup (routes, stops, children) with local storage (IndexedDB), offline roll call.
 4. Parent "not riding today" with a cut-off time; parent trip status.
 5. EN / BM / 简体中文, Playwright e2e at phone width, axe accessibility checks, screenshots.

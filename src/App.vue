@@ -1,37 +1,28 @@
 <script setup lang="ts">
-import { createRoute, planTrip } from './domain';
+import DriverTrip from './components/DriverTrip.vue';
+import { computed } from 'vue';
+import { demoRouteValue, demoTrip } from './demo/demoData';
 
-const route = createRoute({
-  id: 'demo-route',
-  name: 'Van 1 · morning',
-  direction: 'to_school',
-  stops: [
-    { id: 's1', name: 'Taman Contoh' },
-    { id: 's2', name: 'Flat Sri Contoh' },
-    { id: 's3', name: 'SK Contoh' }
-  ]
-});
-const trip = route.ok
-  ? planTrip({
-      id: 'demo-trip',
-      route: route.value,
-      date: '2026-12-10',
-      children: [
-        { id: 'c1', name: 'Aiman (demo)', routeId: 'demo-route', stopId: 's1', active: true },
-        { id: 'c2', name: 'Bala (demo)', routeId: 'demo-route', stopId: 's2', active: true }
-      ]
-    })
-  : route;
+const stopNames = computed(() =>
+  Object.fromEntries(demoRouteValue.stops.map((s) => [s.id, s.name]))
+);
 </script>
 
 <template>
   <main>
-    <h1>jemput</h1>
-    <p>School van roll call. The driver screen comes in the next increment.</p>
-    <p v-if="trip.ok">
-      Demo trip: {{ trip.value.routeName }} on {{ trip.value.date }},
-      {{ trip.value.roster.length }} children on the list.
-    </p>
-    <p><small>Synthetic demo data only.</small></p>
+    <p class="brand">jemput <small>· school van roll call · synthetic demo data</small></p>
+    <DriverTrip :initial-trip="demoTrip()" :stop-names="stopNames" />
   </main>
 </template>
+
+<style scoped>
+.brand {
+  margin: 0 0 0.75rem;
+  font-weight: 700;
+  color: #0f766e;
+}
+.brand small {
+  font-weight: 400;
+  color: #4b5563;
+}
+</style>

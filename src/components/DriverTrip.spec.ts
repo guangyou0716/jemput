@@ -5,7 +5,7 @@ import DriverTrip from './DriverTrip.vue';
 import { demoRouteValue, demoTrip } from '../demo/demoData';
 
 const stopNames = Object.fromEntries(demoRouteValue.stops.map((s) => [s.id, s.name]));
-import { markNotRiding, startTrip, type Trip } from '../domain';
+import { endTrip, markNotRiding, startTrip, type Trip } from '../domain';
 
 const NOW = '2026-12-10T06:35:00+08:00';
 
@@ -144,5 +144,40 @@ describe('driver screen', () => {
     await tap(w, 'Aiman (demo)', 'Boarded');
     expect(JSON.stringify(initial)).toBe(before);
     expect(startTrip(initial, NOW).ok).toBe(true);
+  });
+});
+
+describe('driver screen: change events and reset target', () => {
+  it('emits change with the new trip after each recorded change', async () => {
+    const w = mountTrip();
+    await w.find('[data-testid="start"]').trigger('click');
+    await tap(w, 'Aiman (demo)', 'Boarded');
+    const events = w.emitted('change') as [Trip][];
+    expect(events).toHaveLength(2);
+    expect(events[0]?.[0].status).toBe('running');
+    expect(events[1]?.[0].events.map((e) => e.kind)).toEqual(['boarded']);
+  });
+
+  it('does not emit change when a command is refused', async () => {
+    const w = mountTrip();
+    await w.find('[data-testid="start"]').trigger('click');
+    await tap(w, 'Aiman (demo)', 'Boarded');
+    await w.find('[data-testid="end"]').trigger('click');
+    expect(w.emitted('change')).toHaveLength(2);
+  });
+
+  it('reset restores the resetTrip prop and emits it', async () => {
+    const fresh = demoTrip();
+    const saved = startTrip(demoTrip(), NOW);
+    if (!saved.ok) throw new Error(saved.error.message);
+    const ended = endTrip(saved.value, NOW);
+    if (!ended.ok) throw new Error(ended.error.message);
+    const w = mount(DriverTrip, {
+      props: { initialTrip: ended.value, resetTrip: fresh, stopNames, now: () => NOW }
+    });
+    await w.find('[data-testid="reset"]').trigger('click');
+    expect(w.find('[data-testid="trip-status"]').text()).toBe('Not started');
+    const events = w.emitted('change') as [Trip][];
+    expect(events.at(-1)?.[0]).toEqual(fresh);
   });
 });

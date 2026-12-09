@@ -81,6 +81,15 @@ export const ms: Record<MessageKey, string> = {
   'driver.next_planned': 'Perjalanan dirancang: {route}, {date}.',
   'driver.next_no_routes': 'Tambah laluan dalam Tetapan pengendali dahulu.',
   'date.today': '(Hari ini)',
+  'history.title': 'Perjalanan lepas',
+  'history.note':
+    'Perjalanan yang tamat disimpan pada peranti ini, terbaru dahulu ({limit} yang terkini). Untuk dibaca sahaja.',
+  'history.empty':
+    'Belum ada perjalanan lepas. Perjalanan yang tamat dipindahkan ke sini apabila pemandu merancang perjalanan seterusnya.',
+  'history.counts': 'Diturunkan {dropped} · Tidak hadir {absent} · Tidak naik {notRiding}',
+  'history.times': 'Bermula {start} · tamat {end}',
+  'history.children': 'Kanak-kanak dalam perjalanan lepas ini',
+  'history.unmarked': 'Tidak ditanda',
 
   'parent.title': 'Ibu bapa · {route}',
   'parent.status.planned': 'Belum bermula',

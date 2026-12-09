@@ -83,6 +83,15 @@ export const en = {
   'driver.next_planned': 'Trip planned: {route}, {date}.',
   'driver.next_no_routes': 'Add a route in Operator setup first.',
   'date.today': '(Today)',
+  'history.title': 'Past trips',
+  'history.note':
+    'Ended trips are kept on this device, newest first (the latest {limit}). Read only.',
+  'history.empty':
+    'No past trips yet. An ended trip moves here when the driver plans the next trip.',
+  'history.counts': 'Dropped off {dropped} · Absent {absent} · Not riding {notRiding}',
+  'history.times': 'Started {start} · ended {end}',
+  'history.children': 'Children on this past trip',
+  'history.unmarked': 'Not marked',
 
   'parent.title': 'Parent · {route}',
   'parent.status.planned': 'Not started',

@@ -4,8 +4,9 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.vue';
 import { SNAPSHOT_KEY } from './storage';
-import { startTrip } from './domain';
-import { demoTrip } from './demo/demoData';
+import { endTrip, startTrip } from './domain';
+import { demoSetup, demoTrip } from './demo/demoData';
+import { setLocale } from './i18n';
 
 async function mountApp() {
   const w = mount(App);
@@ -213,5 +214,117 @@ describe("App: today's trip (clock pinned)", () => {
     expect(later.find('[data-testid="trip-date"]').attributes('datetime')).toBe('2026-12-10');
     expect(later.find('[data-testid="trip-status"]').text()).toBe('Running');
     expect(later.find('[data-testid="trip-today"]').exists()).toBe(false);
+  });
+});
+
+describe('App: past trips (clock pinned)', () => {
+  function pinClock(instant: string) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(instant));
+  }
+  afterEach(() => {
+    vi.useRealTimers();
+    setLocale('en');
+  });
+
+  async function runAndEnd(w: W) {
+    await w.find('[data-testid="start"]').trigger('click');
+    await tap(w, 'Aiman (demo)', 'Boarded');
+    await tap(w, 'Aiman (demo)', 'Dropped off');
+    await tap(w, 'Bala (demo)', 'Absent');
+    await w.find('[data-testid="end"]').trigger('click');
+    await flushPromises();
+  }
+
+  it('keeps an ended trip when the next one is planned, also after a reload', async () => {
+    pinClock('2026-12-10T06:30:00+08:00');
+    const w = await mountApp();
+    expect(w.find('[data-testid="history-empty"]').exists()).toBe(true);
+    await runAndEnd(w);
+    // Still the current trip until the next one is planned.
+    expect(w.findAll('[data-testid="history-item"]')).toHaveLength(0);
+    await w.find('[data-testid="next-trip-form"]').trigger('submit');
+    await settle();
+    expect(w.find('[data-testid="trip-status"]').text()).toBe('Not started');
+    const items = w.findAll('[data-testid="history-item"]');
+    expect(items).toHaveLength(1);
+    const item = items[0];
+    if (!item) throw new Error('no past trip');
+    expect(item.find('[data-testid="history-date"]').attributes('datetime')).toBe('2026-12-10');
+    expect(item.find('[data-testid="history-counts"]').text()).toBe(
+      'Dropped off 1 · Absent 1 · Not riding 0'
+    );
+    expect(item.find('[data-testid="history-times"]').text()).toBe('Started 06:30 · ended 06:30');
+    w.unmount();
+
+    pinClock('2026-12-11T06:00:00+08:00');
+    const again = await mountApp();
+    const kept = again.findAll('[data-testid="history-item"]');
+    expect(kept).toHaveLength(1);
+    const keptItem = kept[0];
+    if (!keptItem) throw new Error('no past trip after reload');
+    const children = keptItem.findAll('[data-testid="history-child"]');
+    expect(children.map((c) => c.find('[data-testid="history-child-state"]').text())).toEqual([
+      'Dropped off',
+      'Not marked',
+      'Absent',
+      'Not marked',
+      'Not marked'
+    ]);
+    expect(children[0]?.text()).toContain('Boarded the van 06:30 · Dropped off 06:30');
+    // Read only: no buttons inside the history.
+    expect(again.find('[data-testid="history"]').findAll('button')).toHaveLength(0);
+    // Shown on the parent screen too, not on operator setup.
+    await again.find('[data-testid="tab-parent"]').trigger('click');
+    expect(again.findAll('[data-testid="history-item"]')).toHaveLength(1);
+    await again.find('[data-testid="tab-setup"]').trigger('click');
+    expect(again.find('[data-testid="history"]').exists()).toBe(false);
+  });
+
+  it('does not keep a planned trip that only moved to another route or date', async () => {
+    pinClock('2026-12-10T06:00:00+08:00');
+    const w = await mountApp();
+    await w.find('[data-testid="next-date"]').setValue('2026-12-14');
+    await w.find('[data-testid="next-trip-form"]').trigger('submit');
+    await settle();
+    expect(w.find('[data-testid="trip-date"]').attributes('datetime')).toBe('2026-12-14');
+    expect(w.findAll('[data-testid="history-item"]')).toHaveLength(0);
+  });
+
+  it('loads data saved by increment 7 (format 2) and starts an empty history', async () => {
+    pinClock('2026-12-10T06:40:00+08:00');
+    const started = startTrip(demoTrip('2026-12-10'), '2026-12-10T06:30:00+08:00');
+    if (!started.ok) throw new Error(started.error.message);
+    const ended = endTrip(started.value, '2026-12-10T06:35:00+08:00');
+    if (!ended.ok) throw new Error(ended.error.message);
+    await putRaw(
+      JSON.stringify({ schemaVersion: 2, data: { setup: demoSetup(), trip: ended.value } })
+    );
+    const w = await mountApp();
+    expect(w.find('[data-testid="storage-notice"]').exists()).toBe(false);
+    expect(w.find('[data-testid="trip-status"]').text()).toBe('Ended');
+    expect(w.find('[data-testid="history-empty"]').exists()).toBe(true);
+    await w.find('[data-testid="next-trip-form"]').trigger('submit');
+    await settle();
+    expect(w.findAll('[data-testid="history-item"]')).toHaveLength(1);
+  });
+
+  it('shows past trips in the chosen language', async () => {
+    pinClock('2026-12-10T06:30:00+08:00');
+    const w = await mountApp();
+    await runAndEnd(w);
+    await w.find('[data-testid="next-trip-form"]').trigger('submit');
+    await settle();
+    setLocale('ms');
+    await flushPromises();
+    expect(w.find('#history-title').text()).toBe('Perjalanan lepas');
+    expect(w.find('[data-testid="history-date"]').text()).toBe('Khamis, 10 Disember 2026');
+    expect(w.find('[data-testid="history-counts"]').text()).toBe(
+      'Diturunkan 1 · Tidak hadir 1 · Tidak naik 0'
+    );
+    setLocale('zh');
+    await flushPromises();
+    expect(w.find('#history-title').text()).toBe('过往行程');
+    expect(w.find('[data-testid="history-counts"]').text()).toBe('已下车 1 · 缺席 1 · 不乘车 0');
   });
 });

@@ -76,6 +76,13 @@ export const zh: Record<MessageKey, string> = {
   'driver.next_planned': '已安排行程：{route}，{date}。',
   'driver.next_no_routes': '请先在运营设置中添加路线。',
   'date.today': '（今天）',
+  'history.title': '过往行程',
+  'history.note': '已结束的行程保存在此设备上，最新的在前（保留最近 {limit} 趟）。只读。',
+  'history.empty': '还没有过往行程。司机安排下一趟行程时，已结束的行程会移到这里。',
+  'history.counts': '已下车 {dropped} · 缺席 {absent} · 不乘车 {notRiding}',
+  'history.times': '开始 {start} · 结束 {end}',
+  'history.children': '这趟过往行程中的孩子',
+  'history.unmarked': '未标记',
 
   'parent.title': '家长 · {route}',
   'parent.status.planned': '未开始',

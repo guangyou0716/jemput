@@ -1,6 +1,14 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
-import { board, markAbsent, parentNotRiding, startTrip, type Setup } from '../domain';
+import {
+  board,
+  endTrip,
+  HISTORY_LIMIT,
+  markAbsent,
+  parentNotRiding,
+  startTrip,
+  type Setup
+} from '../domain';
 import { demoSetup, demoTrip } from '../demo/demoData';
 import { createIndexedDbStore, createMemoryStore, type KeyValueStore } from './kv';
 import { Persistence } from './persistence';
@@ -40,9 +48,9 @@ describe.each(stores)('snapshot storage (%s)', (_name, make) => {
   it('round-trips a running trip with its roll-call events', async () => {
     const store = make();
     const trip = runningTrip();
-    expect(await saveSnapshot(store, { setup, trip })).toBe(true);
+    expect(await saveSnapshot(store, { setup, trip, history: [] })).toBe(true);
     const loaded = await loadSnapshot(store, DEFAULTS);
-    expect(loaded).toEqual({ status: 'loaded', snapshot: { setup, trip } });
+    expect(loaded).toEqual({ status: 'loaded', snapshot: { setup, trip, history: [] } });
   });
 
   it('keeps a copy of corrupt data aside and reports it', async () => {
@@ -68,7 +76,7 @@ describe.each(stores)('snapshot storage (%s)', (_name, make) => {
 });
 
 describe('stored document validation', () => {
-  const good = JSON.parse(serialize({ setup, trip: runningTrip() })) as {
+  const good = JSON.parse(serialize({ setup, trip: runningTrip(), history: [] })) as {
     schemaVersion: number;
     data: { trip: Record<string, unknown> };
   };
@@ -118,12 +126,12 @@ describe('Persistence', () => {
     const p = new Persistence(store, DEFAULTS);
     const a = demoTrip('2026-12-10');
     const b = runningTrip();
-    void p.save({ setup, trip: a });
-    void p.save({ setup, trip: b });
+    void p.save({ setup, trip: a, history: [] });
+    void p.save({ setup, trip: b, history: [] });
     await p.flush();
     expect(await loadSnapshot(store, DEFAULTS)).toEqual({
       status: 'loaded',
-      snapshot: { setup, trip: b }
+      snapshot: { setup, trip: b, history: [] }
     });
   });
 
@@ -139,7 +147,7 @@ describe('Persistence', () => {
     const { result, canOverwrite } = await p.load();
     expect(result).toMatchObject({ status: 'recovered', reason: 'corrupt', backupSaved: false });
     expect(canOverwrite).toBe(false);
-    expect(await p.save({ setup, trip: demoTrip('2026-12-10') })).toBe(false);
+    expect(await p.save({ setup, trip: demoTrip('2026-12-10'), history: [] })).toBe(false);
     expect(await inner.get(SNAPSHOT_KEY)).toBe('garbage');
   });
 
@@ -151,7 +159,7 @@ describe('Persistence', () => {
     };
     const p = new Persistence(failing, DEFAULTS);
     await p.load();
-    expect(await p.save({ setup, trip: demoTrip('2026-12-10') })).toBe(false);
+    expect(await p.save({ setup, trip: demoTrip('2026-12-10'), history: [] })).toBe(false);
   });
 
   it('reports storage that cannot be read', async () => {
@@ -173,7 +181,7 @@ describe('schema version 2 (setup + trip)', () => {
     await store.set(SNAPSHOT_KEY, JSON.stringify({ schemaVersion: 1, data: { trip } }));
     expect(await loadSnapshot(store, DEFAULTS)).toEqual({
       status: 'loaded',
-      snapshot: { setup: demoSetup(), trip }
+      snapshot: { setup: demoSetup(), trip, history: [] }
     });
   });
 
@@ -186,10 +194,10 @@ describe('schema version 2 (setup + trip)', () => {
       ],
       children: setup.children.map((c) => (c.id === 'c3' ? { ...c, active: false } : c))
     };
-    await saveSnapshot(store, { setup: changed, trip: demoTrip('2026-12-10') });
+    await saveSnapshot(store, { setup: changed, trip: demoTrip('2026-12-10'), history: [] });
     expect(await loadSnapshot(store, DEFAULTS)).toEqual({
       status: 'loaded',
-      snapshot: { setup: changed, trip: demoTrip('2026-12-10') }
+      snapshot: { setup: changed, trip: demoTrip('2026-12-10'), history: [] }
     });
   });
 
@@ -249,11 +257,11 @@ describe('parent notices and schedule in storage', () => {
       ...setup,
       routes: setup.routes.map((r) => ({ ...r, departureTime: '06:30', cutoffMinutes: 45 }))
     };
-    await saveSnapshot(store, { setup: scheduledSetup, trip: late.value.trip });
+    await saveSnapshot(store, { setup: scheduledSetup, trip: late.value.trip, history: [] });
     const loaded = await loadSnapshot(store, DEFAULTS);
     expect(loaded).toEqual({
       status: 'loaded',
-      snapshot: { setup: scheduledSetup, trip: late.value.trip }
+      snapshot: { setup: scheduledSetup, trip: late.value.trip, history: [] }
     });
   });
 
@@ -275,5 +283,64 @@ describe('parent notices and schedule in storage', () => {
       status: 'recovered',
       reason: 'corrupt'
     });
+  });
+});
+
+describe('schema version 3 (past trips)', () => {
+  function endedTrip(date: string) {
+    const t = startTrip(demoTrip(date), `${date}T06:30:00+08:00`);
+    if (!t.ok) throw new Error(t.error.message);
+    const e = endTrip(t.value, `${date}T07:10:00+08:00`);
+    if (!e.ok) throw new Error(e.error.message);
+    return e.value;
+  }
+
+  it('migrates a version 2 document (setup + trip) with an empty history', async () => {
+    const store = createMemoryStore();
+    const trip = runningTrip();
+    await store.set(SNAPSHOT_KEY, JSON.stringify({ schemaVersion: 2, data: { setup, trip } }));
+    expect(await loadSnapshot(store, DEFAULTS)).toEqual({
+      status: 'loaded',
+      snapshot: { setup, trip, history: [] }
+    });
+  });
+
+  it('migrates a version 1 document all the way to version 3', () => {
+    const trip = runningTrip();
+    const parsed = parseStored(JSON.stringify({ schemaVersion: 1, data: { trip } }), DEFAULTS);
+    expect(parsed).toEqual({ ok: true, snapshot: { setup: demoSetup(), trip, history: [] } });
+  });
+
+  it('round-trips past trips and writes format 3', async () => {
+    const store = createMemoryStore();
+    const history = [endedTrip('2026-12-09'), endedTrip('2026-12-08')];
+    await saveSnapshot(store, { setup, trip: demoTrip('2026-12-10'), history });
+    const raw = JSON.parse((await store.get(SNAPSHOT_KEY)) ?? '{}') as { schemaVersion: number };
+    expect(raw.schemaVersion).toBe(3);
+    expect(await loadSnapshot(store, DEFAULTS)).toEqual({
+      status: 'loaded',
+      snapshot: { setup, trip: demoTrip('2026-12-10'), history }
+    });
+  });
+
+  it('puts stored past trips in order and keeps at most the limit', () => {
+    const many = Array.from({ length: HISTORY_LIMIT + 3 }, (_, i) =>
+      endedTrip(new Date(Date.UTC(2026, 10, i + 1)).toISOString().slice(0, 10))
+    );
+    const doc = { schemaVersion: 3, data: { setup, trip: demoTrip('2026-12-10'), history: many } };
+    const parsed = parseStored(JSON.stringify(doc), DEFAULTS);
+    if (!parsed.ok) throw new Error(parsed.message);
+    expect(parsed.snapshot.history).toHaveLength(HISTORY_LIMIT);
+    expect(parsed.snapshot.history[0]?.date).toBe('2026-12-03');
+  });
+
+  it.each([
+    ['history missing', undefined],
+    ['history not an array', {}],
+    ['a past trip that has not ended', [demoTrip('2026-12-09')]],
+    ['a damaged past trip', [{ id: 'x' }]]
+  ])('treats a version 3 document with %s as corrupt', (_label, history) => {
+    const doc = { schemaVersion: 3, data: { setup, trip: demoTrip('2026-12-10'), history } };
+    expect(parseStored(JSON.stringify(doc), DEFAULTS)).toMatchObject({ ok: false, key: 'damaged' });
   });
 });

@@ -1,7 +1,11 @@
 import {
   isCalendarDate,
   isInstant,
+  type Child,
   type Direction,
+  type Route,
+  type Setup,
+  type Stop,
   type RollCallEvent,
   type RollCallKind,
   type RosterEntry,
@@ -10,12 +14,17 @@ import {
 } from '../domain';
 import type { KeyValueStore } from './kv';
 
-/** Version of the stored document format. Bump it when the shape changes and add a migration below. */
-export const SCHEMA_VERSION = 1;
+/**
+ * Version of the stored document format. Bump it when the shape changes and add a migration below.
+ * 1: { trip } (increment 3a). 2: { setup: { routes, children }, trip } (increment 3b).
+ */
+export const SCHEMA_VERSION = 2;
 export const SNAPSHOT_KEY = 'snapshot';
 
 /** Everything the app keeps on the device. */
 export interface Snapshot {
+  /** Routes (with ordered stops) and children managed on the operator setup screen. */
+  readonly setup: Setup;
   readonly trip: Trip;
 }
 
@@ -127,16 +136,89 @@ export function parseTrip(v: unknown): Trip | null {
   return trip;
 }
 
-function parseV1(data: unknown): Snapshot | null {
-  if (!isRecord(data)) return null;
-  const trip = parseTrip(data.trip);
-  return trip ? { trip } : null;
+function parseStop(v: unknown): Stop | null {
+  if (!isRecord(v)) return null;
+  const { id, name } = v;
+  if (!isNonEmptyString(id) || !isString(name)) return null;
+  return { id, name };
 }
 
-/** Migrations from version N to N + 1, keyed by N. None yet (version 1 is the first format). */
-const MIGRATIONS: Record<number, (data: unknown) => unknown> = {};
+/** Validates a stored route. Unlike `createRoute`, a route with no stops yet is allowed (setup in progress). */
+export function parseRoute(v: unknown): Route | null {
+  if (!isRecord(v)) return null;
+  const { id, name, direction, stops } = v;
+  if (!isNonEmptyString(id) || !isString(name)) return null;
+  if (!DIRECTIONS.includes(direction as Direction) || !Array.isArray(stops)) return null;
+  const parsed: Stop[] = [];
+  const ids = new Set<string>();
+  for (const s of stops) {
+    const stop = parseStop(s);
+    if (!stop || ids.has(stop.id)) return null;
+    ids.add(stop.id);
+    parsed.push(stop);
+  }
+  return { id, name, direction: direction as Direction, stops: parsed };
+}
 
-export function parseStored(raw: string): ParseOutcome {
+export function parseChild(v: unknown): Child | null {
+  if (!isRecord(v)) return null;
+  const { id, name, routeId, stopId, active } = v;
+  if (!isNonEmptyString(id) || !isString(name)) return null;
+  if (!isNonEmptyString(routeId) || !isNonEmptyString(stopId) || typeof active !== 'boolean') {
+    return null;
+  }
+  return { id, name, routeId, stopId, active };
+}
+
+function parseSetup(v: unknown): Setup | null {
+  if (!isRecord(v) || !Array.isArray(v.routes) || !Array.isArray(v.children)) return null;
+  const routes: Route[] = [];
+  const routeIds = new Set<string>();
+  const stopIds = new Set<string>();
+  for (const r of v.routes) {
+    const route = parseRoute(r);
+    if (!route || routeIds.has(route.id)) return null;
+    routeIds.add(route.id);
+    for (const s of route.stops) {
+      if (stopIds.has(s.id)) return null;
+      stopIds.add(s.id);
+    }
+    routes.push(route);
+  }
+  const children: Child[] = [];
+  const childIds = new Set<string>();
+  for (const c of v.children) {
+    const child = parseChild(c);
+    if (!child || childIds.has(child.id)) return null;
+    childIds.add(child.id);
+    // A child must be on an existing route at one of that route's stops.
+    const route = routes.find((r) => r.id === child.routeId);
+    if (!route || !route.stops.some((s) => s.id === child.stopId)) return null;
+    children.push(child);
+  }
+  return { routes, children };
+}
+
+function parseV2(data: unknown): Snapshot | null {
+  if (!isRecord(data)) return null;
+  const trip = parseTrip(data.trip);
+  const setup = parseSetup(data.setup);
+  return trip && setup ? { setup, trip } : null;
+}
+
+export interface Defaults {
+  readonly setup: Setup;
+}
+
+/**
+ * Migrations from version N to N + 1, keyed by N. Version 1 stored only the trip; the setup it
+ * belonged to is the demo setup.
+ */
+const MIGRATIONS: Record<number, (data: unknown, defaults: Defaults) => unknown> = {
+  1: (data, defaults) => (isRecord(data) ? { setup: defaults.setup, trip: data.trip } : data)
+};
+
+export function parseStored(raw: string, defaults: Defaults): ParseOutcome {
   let doc: unknown;
   try {
     doc = JSON.parse(raw);
@@ -163,18 +245,21 @@ export function parseStored(raw: string): ParseOutcome {
     if (!migrate) {
       return { ok: false, reason: 'corrupt', message: `No migration from format ${version}.` };
     }
-    data = migrate(data);
+    data = migrate(data, defaults);
     version += 1;
   }
-  const snapshot = parseV1(data);
+  const snapshot = parseV2(data);
   if (!snapshot) {
-    return { ok: false, reason: 'corrupt', message: 'Saved trip data is damaged.' };
+    return { ok: false, reason: 'corrupt', message: 'Saved data is damaged.' };
   }
   return { ok: true, snapshot };
 }
 
 export function serialize(snapshot: Snapshot): string {
-  const doc: StoredDocument = { schemaVersion: SCHEMA_VERSION, data: { trip: snapshot.trip } };
+  const doc: StoredDocument = {
+    schemaVersion: SCHEMA_VERSION,
+    data: { setup: snapshot.setup, trip: snapshot.trip }
+  };
   return JSON.stringify(doc);
 }
 
@@ -188,6 +273,7 @@ function backupKey(now: () => string): string {
  */
 export async function loadSnapshot(
   store: KeyValueStore,
+  defaults: Defaults,
   now: () => string = () => new Date().toISOString()
 ): Promise<LoadResult> {
   let raw: string | null;
@@ -202,7 +288,7 @@ export async function loadSnapshot(
     };
   }
   if (raw === null) return { status: 'empty' };
-  const parsed = parseStored(raw);
+  const parsed = parseStored(raw, defaults);
   if (parsed.ok) return { status: 'loaded', snapshot: parsed.snapshot };
   let backupSaved = true;
   try {

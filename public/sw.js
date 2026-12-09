@@ -4,6 +4,9 @@
  * - Hashed build assets (/assets/...) are cache-first (their names change when the content changes).
  * - Page navigations are network-first, falling back to the cached start page when offline.
  * - Other same-origin GET requests are stale-while-revalidate.
+ * - Cache lookups ignore the Vary header: preview/static servers may send "Vary: Origin", and
+ *   <script crossorigin>/<link crossorigin> requests carry an Origin header while precache
+ *   requests do not, which would otherwise make cached assets miss.
  * Bump VERSION to drop old caches.
  */
 const VERSION = 'v1';
@@ -67,7 +70,9 @@ async function networkFirstPage(request) {
     if (response.ok) await cache.put(START_URL, response.clone());
     return response;
   } catch (error) {
-    const cached = (await cache.match(request)) || (await cache.match(START_URL));
+    const cached =
+      (await cache.match(request, { ignoreVary: true })) ||
+      (await cache.match(START_URL, { ignoreVary: true }));
     if (cached) return cached;
     throw error;
   }
@@ -75,7 +80,7 @@ async function networkFirstPage(request) {
 
 async function cacheFirst(request) {
   const cache = await caches.open(CACHE);
-  const cached = await cache.match(request);
+  const cached = await cache.match(request, { ignoreVary: true });
   if (cached) return cached;
   const response = await fetch(request);
   if (response.ok) await cache.put(request, response.clone());
@@ -84,7 +89,7 @@ async function cacheFirst(request) {
 
 async function staleWhileRevalidate(request) {
   const cache = await caches.open(CACHE);
-  const cached = await cache.match(request);
+  const cached = await cache.match(request, { ignoreVary: true });
   const update = fetch(request)
     .then((response) => {
       if (response.ok) cache.put(request, response.clone());

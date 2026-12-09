@@ -1,4 +1,4 @@
-import { createRoute, planTrip, type Route, type Trip } from '../domain';
+import { createRoute, planTrip, type Route, type Setup, type Trip } from '../domain';
 
 /** Synthetic demo data only: made-up children, stops and school. */
 export const DEMO_DATE = '2026-12-10';
@@ -25,6 +25,16 @@ export function demoTrip(): Trip {
     id: 'demo-trip',
     route: demoRouteValue,
     date: DEMO_DATE,
+    children: demoSetup().children
+  });
+  if (!t.ok) throw new Error(t.error.message);
+  return t.value;
+}
+
+/** The synthetic demo setup: one route with three stops and five children. */
+export function demoSetup(): Setup {
+  return {
+    routes: [demoRoute()],
     children: [
       { id: 'c1', name: 'Aiman (demo)', routeId: 'demo-route', stopId: 's1', active: true },
       { id: 'c2', name: 'Mei Ling (demo)', routeId: 'demo-route', stopId: 's1', active: true },
@@ -32,7 +42,5 @@ export function demoTrip(): Trip {
       { id: 'c4', name: 'Siti (demo)', routeId: 'demo-route', stopId: 's2', active: true },
       { id: 'c5', name: 'Kavin (demo)', routeId: 'demo-route', stopId: 's3', active: true }
     ]
-  });
-  if (!t.ok) throw new Error(t.error.message);
-  return t.value;
+  };
 }

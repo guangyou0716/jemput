@@ -8,7 +8,12 @@ export type DomainErrorCode =
   | 'unknown_child'
   | 'invalid_transition'
   | 'nothing_to_undo'
-  | 'children_on_board';
+  | 'children_on_board'
+  | 'invalid_child'
+  | 'not_found'
+  | 'duplicate'
+  | 'in_use'
+  | 'invalid_move';
 
 export interface ChildRef {
   readonly childId: string;

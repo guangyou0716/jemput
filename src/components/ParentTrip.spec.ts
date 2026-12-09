@@ -7,7 +7,7 @@ import { board, startTrip, type Trip } from '../domain';
 
 const stopNames = Object.fromEntries(demoRouteValue.stops.map((s) => [s.id, s.name]));
 
-function mountParent(now: string, trip: Trip = demoTrip()) {
+function mountParent(now: string, trip: Trip = demoTrip('2026-12-10')) {
   return mount(ParentTrip, { props: { trip, stopNames, now: () => now } });
 }
 
@@ -48,7 +48,7 @@ describe('parent screen', () => {
   });
 
   it('shows an error for a child already on board', async () => {
-    let t = demoTrip();
+    let t = demoTrip('2026-12-10');
     const s = startTrip(t, '2026-12-10T06:30:00+08:00');
     if (!s.ok) throw new Error(s.error.message);
     const b = board(s.value, 'c1', '2026-12-10T06:35:00+08:00');

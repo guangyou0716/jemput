@@ -1,6 +1,7 @@
 import { err, ok, type DomainErrorCode, type Result } from './errors';
-import type { Child, Direction, Route, Stop } from './model';
+import type { Child, Direction, Route, Stop, Trip } from './model';
 import { isClockTime, isCutoffMinutes, MAX_CUTOFF_MINUTES } from './parent';
+import { planTrip } from './trip';
 
 /**
  * Operator setup: the routes (with ordered stops) and the children assigned to them.
@@ -343,4 +344,29 @@ export function childrenOnRoute(setup: Setup, routeId: string): Child[] {
         (order.get(a.stopId) ?? Number.MAX_SAFE_INTEGER) -
           (order.get(b.stopId) ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name, 'en')
     );
+}
+
+/** The id of the trip for a route on a date (one trip per route and date). */
+export function tripId(routeId: string, date: string): string {
+  return `trip-${routeId}-${date}`;
+}
+
+/**
+ * Plans the next trip for a route in the setup on a date (YYYY-MM-DD, Malaysia time), with the
+ * route's current children and schedule.
+ */
+export function planNextTrip(setup: Setup, routeId: string, date: string): Result<Trip> {
+  const route = setup.routes.find((r) => r.id === routeId);
+  if (!route) return err('not_found', 'This route no longer exists.', 'route_gone');
+  return planTrip({ id: tripId(route.id, date), route, date, children: setup.children });
+}
+
+/**
+ * True while a trip can still be swapped for another route or date without losing anything:
+ * planned, with no roll-call events and no parent notices yet.
+ */
+export function canReplan(trip: Trip): boolean {
+  return (
+    trip.status === 'planned' && trip.events.length === 0 && (trip.parentNotices ?? []).length === 0
+  );
 }

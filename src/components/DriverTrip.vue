@@ -1,29 +1,35 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
+import NextTripForm from './NextTripForm.vue';
 import {
   board,
+  canReplan,
   childStates,
   parentNoticesFor,
   childrenOnBoard,
   dropOff,
   endTrip,
   markAbsent,
+  planNextTrip,
   startTrip,
   summarize,
   undoLast,
   type ChildState,
   type Result,
   type RosterEntry,
+  type Setup,
   type Trip
 } from '../domain';
-import { errorText, hhmm, joinNames, t, type MessageKey } from '../i18n';
+import { errorText, formatDate, hhmm, joinNames, t, type MessageKey } from '../i18n';
 
 const props = defineProps<{
   initialTrip: Trip;
   stopNames?: Record<string, string>;
   now?: () => string;
-  /** Trip restored by "Reset demo trip" (defaults to the trip the screen started with). */
-  resetTrip?: Trip;
+  /** Routes and children for planning the next trip. */
+  setup: Setup;
+  /** Today in Malaysia time (YYYY-MM-DD): the default date of the next trip. */
+  today: string;
 }>();
 
 const emit = defineEmits<{ change: [trip: Trip] }>();
@@ -120,12 +126,26 @@ function onUndo(id: string) {
 function onEnd() {
   apply(endTrip(trip.value, clock()));
 }
-function onReset() {
-  const fresh = props.resetTrip ?? props.initialTrip;
-  trip.value = fresh;
-  emit('change', fresh);
-  message.value = null;
-  announced.value = null;
+/** A planned trip with nothing recorded yet can still move to another route or date. */
+const replannable = computed(() => canReplan(trip.value));
+/** Date offered for the next trip: today after a trip ended, else the planned trip's date. */
+const nextDate = computed(() => (trip.value.status === 'ended' ? props.today : trip.value.date));
+
+function onPlanNext(routeId: string, date: string) {
+  if (date === '') {
+    message.value = () => t('driver.next_pick_date');
+    messageKind.value = 'error';
+    announced.value = null;
+    return;
+  }
+  const r = planNextTrip(props.setup, routeId, date);
+  if (!r.ok) {
+    apply(r);
+    return;
+  }
+  const next = r.value;
+  apply(r);
+  message.value = () => t('driver.next_planned', { route: next.routeName, date: formatDate(date) });
 }
 </script>
 
@@ -136,7 +156,9 @@ function onReset() {
         {{ trip.routeName }}
       </h1>
       <p class="trip__meta">
-        {{ trip.date }} ·
+        <time :datetime="trip.date" data-testid="trip-date">{{ formatDate(trip.date) }}</time>
+        <span v-if="trip.date === today" data-testid="trip-today"> {{ t('date.today') }}</span>
+        ·
         <span class="pill" :data-status="trip.status" data-testid="trip-status">{{
           t(`status.${trip.status}`)
         }}</span>
@@ -174,6 +196,15 @@ function onReset() {
       <button type="button" class="btn btn--primary btn--big" data-testid="start" @click="onStart">
         {{ t('driver.start') }}
       </button>
+      <details v-if="replannable" class="next" data-testid="next-trip">
+        <summary>{{ t('driver.next_change') }}</summary>
+        <NextTripForm
+          :routes="setup.routes"
+          :route-id="trip.routeId"
+          :date="nextDate"
+          @plan="onPlanNext"
+        />
+      </details>
     </div>
 
     <div v-if="lateNotices.length" class="late-notices" data-testid="late-notices">
@@ -290,9 +321,15 @@ function onReset() {
       <p>
         <strong>{{ t('driver.ended') }}</strong> {{ t('driver.ended_detail') }}
       </p>
-      <button type="button" class="btn" data-testid="reset" @click="onReset">
-        {{ t('driver.reset') }}
-      </button>
+      <section class="next next--open" aria-labelledby="next-title" data-testid="next-trip">
+        <h2 id="next-title" class="next__title">{{ t('driver.next_title') }}</h2>
+        <NextTripForm
+          :routes="setup.routes"
+          :route-id="trip.routeId"
+          :date="nextDate"
+          @plan="onPlanNext"
+        />
+      </section>
     </footer>
   </section>
 </template>
@@ -488,6 +525,30 @@ function onReset() {
   background: #eff6ff;
   border-radius: 0.5rem;
   padding: 0.75rem;
+}
+.start {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.next summary {
+  /* Keeps the disclosure triangle (display: list-item); about 46 px tall to tap. */
+  padding: 0.7rem 0;
+  line-height: 1.5;
+  cursor: pointer;
+  font-weight: 600;
+  color: #0f766e;
+}
+.next summary:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+.next--open {
+  margin-top: 0.75rem;
+}
+.next__title {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
 }
 .visually-hidden {
   position: absolute;

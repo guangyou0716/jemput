@@ -18,7 +18,7 @@ const DEFAULTS = { setup: demoSetup() };
 const setup = demoSetup();
 
 function runningTrip() {
-  const started = startTrip(demoTrip(), NOW);
+  const started = startTrip(demoTrip('2026-12-10'), NOW);
   if (!started.ok) throw new Error(started.error.message);
   const boarded = board(started.value, 'c1', '2026-12-10T06:40:00+08:00');
   if (!boarded.ok) throw new Error(boarded.error.message);
@@ -56,7 +56,10 @@ describe.each(stores)('snapshot storage (%s)', (_name, make) => {
 
   it('does not use data written by a newer format', async () => {
     const store = make();
-    const raw = JSON.stringify({ schemaVersion: SCHEMA_VERSION + 1, data: { trip: demoTrip() } });
+    const raw = JSON.stringify({
+      schemaVersion: SCHEMA_VERSION + 1,
+      data: { trip: demoTrip('2026-12-10') }
+    });
     await store.set(SNAPSHOT_KEY, raw);
     const loaded = await loadSnapshot(store, DEFAULTS, () => 'T2');
     expect(loaded).toMatchObject({ status: 'recovered', reason: 'newer_version' });
@@ -113,7 +116,7 @@ describe('Persistence', () => {
   it('writes queued saves in order', async () => {
     const store = createMemoryStore();
     const p = new Persistence(store, DEFAULTS);
-    const a = demoTrip();
+    const a = demoTrip('2026-12-10');
     const b = runningTrip();
     void p.save({ setup, trip: a });
     void p.save({ setup, trip: b });
@@ -136,7 +139,7 @@ describe('Persistence', () => {
     const { result, canOverwrite } = await p.load();
     expect(result).toMatchObject({ status: 'recovered', reason: 'corrupt', backupSaved: false });
     expect(canOverwrite).toBe(false);
-    expect(await p.save({ setup, trip: demoTrip() })).toBe(false);
+    expect(await p.save({ setup, trip: demoTrip('2026-12-10') })).toBe(false);
     expect(await inner.get(SNAPSHOT_KEY)).toBe('garbage');
   });
 
@@ -148,7 +151,7 @@ describe('Persistence', () => {
     };
     const p = new Persistence(failing, DEFAULTS);
     await p.load();
-    expect(await p.save({ setup, trip: demoTrip() })).toBe(false);
+    expect(await p.save({ setup, trip: demoTrip('2026-12-10') })).toBe(false);
   });
 
   it('reports storage that cannot be read', async () => {
@@ -183,20 +186,20 @@ describe('schema version 2 (setup + trip)', () => {
       ],
       children: setup.children.map((c) => (c.id === 'c3' ? { ...c, active: false } : c))
     };
-    await saveSnapshot(store, { setup: changed, trip: demoTrip() });
+    await saveSnapshot(store, { setup: changed, trip: demoTrip('2026-12-10') });
     expect(await loadSnapshot(store, DEFAULTS)).toEqual({
       status: 'loaded',
-      snapshot: { setup: changed, trip: demoTrip() }
+      snapshot: { setup: changed, trip: demoTrip('2026-12-10') }
     });
   });
 
   it.each([
-    ['setup missing', { trip: demoTrip() }],
+    ['setup missing', { trip: demoTrip('2026-12-10') }],
     [
       'route without stops array',
       {
         setup: { routes: [{ id: 'r', name: 'R', direction: 'to_home' }], children: [] },
-        trip: demoTrip()
+        trip: demoTrip('2026-12-10')
       }
     ],
     [
@@ -209,19 +212,22 @@ describe('schema version 2 (setup + trip)', () => {
           ],
           children: [{ id: 'c', name: 'C', routeId: 'r1', stopId: 'b1', active: true }]
         },
-        trip: demoTrip()
+        trip: demoTrip('2026-12-10')
       }
     ],
     [
       'child active not boolean',
       {
         setup: { ...setup, children: [{ ...setup.children[0], active: 'yes' }] },
-        trip: demoTrip()
+        trip: demoTrip('2026-12-10')
       }
     ],
     [
       'duplicate route ids',
-      { setup: { routes: [setup.routes[0], setup.routes[0]], children: [] }, trip: demoTrip() }
+      {
+        setup: { routes: [setup.routes[0], setup.routes[0]], children: [] },
+        trip: demoTrip('2026-12-10')
+      }
     ]
   ])('treats a version 2 document with %s as corrupt', async (_label, data) => {
     const store = createMemoryStore();
@@ -260,7 +266,10 @@ describe('parent notices and schedule in storage', () => {
     ['notice without time', { parentNotices: [{ childId: 'c1' }] }]
   ])('treats a trip with %s as corrupt', async (_label, patch) => {
     const store = createMemoryStore();
-    const doc = { schemaVersion: 2, data: { setup, trip: { ...demoTrip(), ...patch } } };
+    const doc = {
+      schemaVersion: 2,
+      data: { setup, trip: { ...demoTrip('2026-12-10'), ...patch } }
+    };
     await store.set(SNAPSHOT_KEY, JSON.stringify(doc));
     expect(await loadSnapshot(store, DEFAULTS, () => 'T')).toMatchObject({
       status: 'recovered',

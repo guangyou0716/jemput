@@ -15,6 +15,7 @@ import { Persistence } from './persistence';
 import {
   loadSnapshot,
   parseStored,
+  readSnapshot,
   saveSnapshot,
   SCHEMA_VERSION,
   serialize,
@@ -342,5 +343,42 @@ describe('schema version 3 (past trips)', () => {
   ])('treats a version 3 document with %s as corrupt', (_label, history) => {
     const doc = { schemaVersion: 3, data: { setup, trip: demoTrip('2026-12-10'), history } };
     expect(parseStored(JSON.stringify(doc), DEFAULTS)).toMatchObject({ ok: false, key: 'damaged' });
+  });
+});
+
+describe('reading what another tab saved', () => {
+  it('reads without keeping copies aside, and reports unusable data', async () => {
+    const store = createMemoryStore();
+    expect(await readSnapshot(store, DEFAULTS)).toEqual({ status: 'empty' });
+    await saveSnapshot(store, { setup, trip: runningTrip(), history: [] });
+    expect(await readSnapshot(store, DEFAULTS)).toEqual({
+      status: 'loaded',
+      snapshot: { setup, trip: runningTrip(), history: [] }
+    });
+    const newer = JSON.stringify({ schemaVersion: SCHEMA_VERSION + 1, data: {} });
+    await store.set(SNAPSHOT_KEY, newer);
+    expect(await readSnapshot(store, DEFAULTS)).toEqual({
+      status: 'unusable',
+      key: 'newer_version'
+    });
+    await store.set(SNAPSHOT_KEY, '{oops');
+    expect(await readSnapshot(store, DEFAULTS)).toEqual({ status: 'unusable', key: 'not_json' });
+    // No backup keys were written.
+    expect(await store.get(`${SNAPSHOT_KEY}.unreadable.T`)).toBeNull();
+  });
+
+  it('Persistence.readLatest waits for its own saves and stops saving over unusable data', async () => {
+    const store = createMemoryStore();
+    const p = new Persistence(store, DEFAULTS);
+    await p.load();
+    void p.save({ setup, trip: runningTrip(), history: [] });
+    const latest = await p.readLatest();
+    expect(latest.status).toBe('loaded');
+    const newer = JSON.stringify({ schemaVersion: SCHEMA_VERSION + 1, data: {} });
+    await store.set(SNAPSHOT_KEY, newer);
+    expect((await p.readLatest()).status).toBe('unusable');
+    expect(p.canSave).toBe(false);
+    expect(await p.save({ setup, trip: demoTrip('2026-12-10'), history: [] })).toBe(false);
+    expect(await store.get(SNAPSHOT_KEY)).toBe(newer);
   });
 });

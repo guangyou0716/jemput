@@ -328,3 +328,102 @@ describe('App: past trips (clock pinned)', () => {
     expect(w.find('[data-testid="history-counts"]').text()).toBe('已下车 1 · 缺席 1 · 不乘车 0');
   });
 });
+
+describe('App: two tabs and midnight', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Waits until a condition holds (the other tab reacts asynchronously). */
+  async function until(check: () => void) {
+    await vi.waitFor(check, { timeout: 2000, interval: 10 });
+    await flushPromises();
+  }
+
+  it('a second tab shows what the first tab saved and does not overwrite it', async () => {
+    const tabA = await mountApp();
+    const tabB = await mountApp();
+    await tabA.find('[data-testid="start"]').trigger('click');
+    await tap(tabA, 'Aiman (demo)', 'Boarded');
+    await until(() => expect(state(tabB, 'Aiman (demo)')).toBe('On board'));
+    expect(tabB.find('[data-testid="trip-status"]').text()).toBe('Running');
+    expect(tabB.find('[data-testid="storage-notice"]').text()).toBe(
+      'Updated with changes saved in another tab.'
+    );
+
+    // Now tab B records something; tab A follows, and nothing from A is lost.
+    await tap(tabB, 'Bala (demo)', 'Absent');
+    await until(() => expect(state(tabA, 'Bala (demo)')).toBe('Absent'));
+    expect(state(tabA, 'Aiman (demo)')).toBe('On board');
+    // B's own change cleared its "updated" notice.
+    expect(tabB.find('[data-testid="storage-notice"]').exists()).toBe(false);
+    await settle();
+    tabA.unmount();
+    tabB.unmount();
+
+    const reopened = await mountApp();
+    expect(state(reopened, 'Aiman (demo)')).toBe('On board');
+    expect(state(reopened, 'Bala (demo)')).toBe('Absent');
+  });
+
+  it('operator setup changes reach the other tab', async () => {
+    const tabA = await mountApp();
+    const tabB = await mountApp();
+    await tabA.find('[data-testid="tab-setup"]').trigger('click');
+    await tabB.find('[data-testid="tab-setup"]').trigger('click');
+    await tabA.find('#new-child-name').setValue('Devi (demo)');
+    await tabA.find('[data-testid="add-child"]').trigger('submit');
+    await flushPromises();
+    await until(() =>
+      expect(tabB.findAll('.child__name').map((c) => c.text())).toContain('Devi (demo)')
+    );
+    tabA.unmount();
+    tabB.unmount();
+  });
+
+  it('stops saving when another tab saved data it cannot use (a newer version)', async () => {
+    const tab = await mountApp();
+    const newer = JSON.stringify({ schemaVersion: 99, data: {} });
+    await putRaw(newer);
+    const other = new BroadcastChannel('jemput-sync');
+    other.postMessage({ type: 'saved' });
+    await until(() =>
+      expect(tab.find('[data-testid="storage-notice"]').text()).toContain('cannot use')
+    );
+    await tab.find('[data-testid="start"]').trigger('click');
+    await settle();
+    other.close();
+    tab.unmount();
+    // The newer data was not overwritten.
+    const again = await mountApp();
+    expect(again.find('[data-testid="storage-notice"]').text()).toContain('newer version');
+  });
+
+  it("moves today's untouched trip to the new day at midnight while the app is open", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T23:59:50+08:00'));
+    const w = await mountApp();
+    expect(w.find('[data-testid="trip-date"]').attributes('datetime')).toBe('2026-12-10');
+    vi.setSystemTime(new Date('2026-12-11T00:00:05+08:00'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+    expect(w.find('[data-testid="trip-date"]').attributes('datetime')).toBe('2026-12-11');
+    expect(w.find('[data-testid="trip-today"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it('keeps a running trip on its own day at midnight, without the (Today) label', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T23:50:00+08:00'));
+    const w = await mountApp();
+    await w.find('[data-testid="start"]').trigger('click');
+    await flushPromises();
+    vi.setSystemTime(new Date('2026-12-11T00:01:00+08:00'));
+    window.dispatchEvent(new Event('focus'));
+    await flushPromises();
+    expect(w.find('[data-testid="trip-date"]').attributes('datetime')).toBe('2026-12-10');
+    expect(w.find('[data-testid="trip-status"]').text()).toBe('Running');
+    expect(w.find('[data-testid="trip-today"]').exists()).toBe(false);
+    w.unmount();
+  });
+});

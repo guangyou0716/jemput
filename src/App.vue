@@ -5,7 +5,8 @@ import ParentTrip from './components/ParentTrip.vue';
 import TripHistory from './components/TripHistory.vue';
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { demoSetup, demoTrip } from './demo/demoData';
-import { createBrowserStore, Persistence } from './storage';
+import { createBrowserStore, createTabSync, Persistence, serialize } from './storage';
+import { watchToday } from './app/today';
 import {
   archiveTrip,
   canReplan,
@@ -42,6 +43,13 @@ const trip = shallowRef<Trip>(demoTrip(today.value));
 const history = shallowRef<readonly Trip[]>([]);
 /** The notice is kept as a function so it is shown in the language chosen later. */
 const notice = shallowRef<(() => string) | null>(null);
+/** True while the notice only says that another tab's changes were picked up. */
+let noticeIsSync = false;
+/**
+ * Bumped when the data shown is replaced from outside the screens (another tab saved, or the date
+ * changed at midnight), so the screens start again from the new data.
+ */
+const dataRev = ref(0);
 const noticeText = computed(() => notice.value?.() ?? '');
 
 applyDocumentLocale();
@@ -65,6 +73,51 @@ onMounted(async () => {
   loaded.value = true;
 });
 
+/** Another tab saved: show what it saved instead of later overwriting it with older data. */
+async function onOtherTabSaved() {
+  if (!loaded.value) return; // the first load reads the latest data anyway
+  const shown = [setup.value, trip.value, history.value];
+  const latest = await persistence.readLatest();
+  if (latest.status === 'unusable') {
+    notice.value = () => t('app.other_tab_unusable');
+    noticeIsSync = false;
+    return;
+  }
+  if (latest.status !== 'loaded') return;
+  // Changed here while reading: this tab's own save follows and the other tab will pick it up.
+  if (shown[0] !== setup.value || shown[1] !== trip.value || shown[2] !== history.value) return;
+  if (serialize(latest.snapshot) === serialize(snapshot())) return; // nothing new
+  setup.value = latest.snapshot.setup;
+  trip.value = latest.snapshot.trip;
+  history.value = latest.snapshot.history;
+  moveUntouchedTripToToday();
+  dataRev.value += 1;
+  if (!notice.value || noticeIsSync) {
+    notice.value = () => t('app.synced');
+    noticeIsSync = true;
+  }
+}
+
+const tabSync = createTabSync(() => void onOtherTabSaved());
+
+/** Today follows the clock while the app stays open (e.g. across midnight). */
+const todayWatch = watchToday({
+  initial: today.value,
+  sources: typeof document === 'undefined' ? [] : [document, window],
+  onChange: (date) => {
+    today.value = date;
+    if (!loaded.value) return;
+    const before = trip.value;
+    moveUntouchedTripToToday();
+    if (trip.value !== before) dataRev.value += 1;
+  }
+});
+
+onUnmounted(() => {
+  tabSync.close();
+  todayWatch.stop();
+});
+
 function onPageHide() {
   // Best effort: start writing the latest data when the page is hidden or closed.
   // Not before the saved data was loaded: the in-memory data is still the demo data then.
@@ -82,8 +135,13 @@ let dirty = false;
 
 async function save() {
   dirty = true;
+  if (noticeIsSync) {
+    notice.value = null;
+    noticeIsSync = false;
+  }
   const saved = await persistence.save(snapshot());
-  if (!saved && persistence.canSave) {
+  if (saved) tabSync.notifySaved();
+  else if (persistence.canSave) {
     notice.value = () => t('app.save_failed');
   }
 }
@@ -189,6 +247,7 @@ async function onSetupChange(next: Setup) {
     <template v-if="loaded">
       <DriverTrip
         v-if="view === 'driver'"
+        :key="`driver-${dataRev}`"
         :initial-trip="trip"
         :stop-names="stopNames"
         :setup="setup"
@@ -197,12 +256,13 @@ async function onSetupChange(next: Setup) {
       />
       <ParentTrip
         v-else-if="view === 'parent'"
+        :key="`parent-${dataRev}`"
         :trip="trip"
         :stop-names="stopNames"
         :today="today"
         @change="onParentChange"
       />
-      <OperatorSetup v-else :setup="setup" @change="onSetupChange" />
+      <OperatorSetup v-else :key="`setup-${dataRev}`" :setup="setup" @change="onSetupChange" />
       <TripHistory v-if="view !== 'setup'" :history="history" :stop-names="stopNames" />
     </template>
     <p v-else role="status" data-testid="loading">{{ t('app.loading') }}</p>

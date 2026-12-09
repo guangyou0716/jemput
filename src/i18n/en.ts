@@ -14,6 +14,9 @@ export const en = {
   'app.not_persistent':
     'This browser does not allow saving on the device; changes reset on reload.',
   'app.save_failed': 'The latest change could not be saved on this device.',
+  'app.synced': 'Updated with changes saved in another tab.',
+  'app.other_tab_unusable':
+    'Another tab saved data this tab cannot use (perhaps a newer version). Changes here will not be saved; please reload the page.',
   'tab.driver': 'Driver',
   'tab.parent': 'Parent',
   'tab.setup': 'Operator setup',

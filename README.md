@@ -174,6 +174,19 @@ boarded / dropped-off / absent times. Past trips are **read only**. At most 30 a
 `src/domain/history.ts`); the oldest is dropped when a new one is added. A planned trip that only moved to another
 route or date is not kept (nothing was recorded on it). Two runs of the same route on the same day are both kept.
 
+## Midnight and several tabs (increment 9)
+
+- **Today follows the clock while the app stays open**: the Malaysia date is checked every 30 s and again when the page
+  becomes visible or focused (a sleeping phone may pause timers), in `src/app/today.ts`. At midnight a planned trip
+  with nothing recorded moves to the new day, exactly as when the app is opened; a running or ended trip stays on its
+  day and loses the "(Today)" label; the next-trip form then offers the new day.
+- **Two tabs do not overwrite each other**: after each save a tab tells the other open tabs (BroadcastChannel, or the
+  localStorage `storage` event where BroadcastChannel is missing; `src/storage/sync.ts`). The other tabs first finish
+  their own queued saves, then read what is stored and show it, with a short "Updated with changes saved in another
+  tab" notice. If another tab stored data this tab cannot use (for example a newer version of jemput after an
+  update), this tab stops saving and asks to reload, so it never overwrites that data. If two tabs change something
+  at the very same moment, the later save wins and both tabs then show it.
+
 ## Browser tests (Playwright + axe)
 
 `npm run e2e` builds the app, serves the production build and runs Playwright in Chromium at 390 px and 1280 px:
@@ -219,6 +232,7 @@ npm run e2e          # Playwright + axe browser tests (needs: npx playwright ins
 7. ✅ Today's trip (Malaysia time), driver picks route and date for the next trip, dates shown per language.
 8. ✅ Parent trip timeline (boarded / dropped-off / absent times).
 9. ✅ Past trips kept on the device (read only, latest 30; storage format 3 with migration from format 2).
+10. ✅ "Today" follows midnight while open; open tabs pick up each other's saves instead of overwriting them.
 
 ## License
 

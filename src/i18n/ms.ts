@@ -93,6 +93,24 @@ export const ms: Record<MessageKey, string> = {
   'history.times': 'Bermula {start} · tamat {end}',
   'history.children': 'Kanak-kanak dalam perjalanan lepas ini',
   'history.unmarked': 'Tidak ditanda',
+  'delay.reason.traffic': 'kesesakan lalu lintas',
+  'delay.reason.weather': 'cuaca',
+  'delay.reason.vehicle': 'pemeriksaan van',
+  'delay.reason.other': 'sebab lain',
+  'driver.delay_title': 'Beritahu ibu bapa tentang kelewatan',
+  'driver.delay_minutes': 'Berapa lewat',
+  'driver.delay_minutes_option': 'Kira-kira {n} minit',
+  'driver.delay_reason': 'Sebab',
+  'driver.delay_send': 'Hantar notis lewat',
+  'driver.delay_sent': 'Ibu bapa perjalanan ini kini nampak: lewat kira-kira {n} minit ({reason}).',
+  'driver.delay_current':
+    'Notis lewat berkuat kuasa: lewat kira-kira {n} minit ({reason}), dihantar {time}.',
+  'driver.delay_clear': 'Kembali ikut jadual',
+  'driver.delay_cleared': 'Ibu bapa kini nampak bahawa van kembali ikut jadual.',
+  'parent.delay': 'Van lewat kira-kira {n} minit ({reason}). Dihantar oleh pemandu pada {time}.',
+  'parent.delay_expected': 'Jangkaan bertolak kira-kira {expected} (jadual {scheduled}).',
+  'parent.delay_cleared': 'Pemandu kata van kembali ikut jadual (dihantar {time}).',
+  'history.delays': 'Notis lewat dihantar: {n} (terkini {time})',
 
   'parent.title': 'Ibu bapa · {route}',
   'parent.status.planned': 'Belum bermula',
@@ -245,5 +263,10 @@ export const ms: Record<MessageKey, string> = {
   'err.children_still_on_board_one':
     'Perjalanan tidak boleh ditamatkan: 1 kanak-kanak masih dalam van ({names}). Periksa van.',
   'err.children_still_on_board':
-    'Perjalanan tidak boleh ditamatkan: {n} kanak-kanak masih dalam van ({names}). Periksa van.'
+    'Perjalanan tidak boleh ditamatkan: {n} kanak-kanak masih dalam van ({names}). Periksa van.',
+  'err.delay_trip_ended': 'Perjalanan ini telah tamat; notis lewat tidak boleh dihantar lagi.',
+  'err.delay_minutes_invalid': 'Pilih kelewatan dari 0 hingga {max} minit.',
+  'err.delay_reason_invalid': 'Pilih sebab kelewatan.',
+  'err.delay_nothing_to_clear':
+    'Tiada notis lewat yang berkuat kuasa, jadi tiada apa untuk dibatalkan.'
 };

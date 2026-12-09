@@ -73,6 +73,21 @@ export interface Trip {
   readonly cutoffMinutes?: number;
   /** Parent "not riding" messages sent after the cut-off: shown to the driver, the list is not changed. */
   readonly parentNotices?: readonly ParentNotice[];
+  /** Driver delay notices to the parents of this trip, oldest first (latest one is current). */
+  readonly delayNotices?: readonly DelayNotice[];
+}
+
+export type DelayReason = 'traffic' | 'weather' | 'vehicle' | 'other';
+
+/**
+ * A driver's "the van is running late" message to the parents of one trip. `minutes` 0 means
+ * "back on schedule" (it clears an earlier delay).
+ */
+export interface DelayNotice {
+  readonly minutes: number;
+  readonly reason: DelayReason;
+  /** ISO 8601 instant given by the caller. */
+  readonly at: string;
 }
 
 /** A parent's "not riding today" sent after the cut-off (or while the child could not be marked). */

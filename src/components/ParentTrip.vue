@@ -3,6 +3,8 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import {
   childStates,
   childTimeline,
+  expectedDeparture,
+  latestDelay,
   parentNoticesFor,
   parentNotRiding,
   tripCutoff,
@@ -51,6 +53,25 @@ const cutoffText = computed(() => {
     cutoff: hhmm(c.cutoffAt),
     minutes: c.cutoffMinutes
   });
+});
+
+/** The driver's latest delay message (a delay in force, or "back on schedule"), while not ended. */
+const delay = computed(() => (trip.value.status === 'ended' ? null : latestDelay(trip.value)));
+const delayText = computed(() => {
+  const d = delay.value;
+  if (!d) return '';
+  if (d.minutes === 0) return t('parent.delay_cleared', { time: hhmm(d.at) });
+  return t('parent.delay', {
+    n: d.minutes,
+    reason: t(`delay.reason.${d.reason}` as MessageKey),
+    time: hhmm(d.at)
+  });
+});
+const expectedText = computed(() => {
+  const at = expectedDeparture(trip.value);
+  const c = cutoff.value;
+  if (!at || !c) return '';
+  return t('parent.delay_expected', { expected: hhmm(at), scheduled: hhmm(c.departureAt) });
 });
 
 function stateLabel(s: ChildState): string {
@@ -109,6 +130,17 @@ function onNotRiding(childId: string) {
       </p>
       <p class="muted" data-testid="cutoff-info">{{ cutoffText }}</p>
     </header>
+
+    <div
+      v-if="delay"
+      class="delay"
+      :class="{ 'delay--clear': delay.minutes === 0 }"
+      role="status"
+      data-testid="parent-delay"
+    >
+      <p>{{ delayText }}</p>
+      <p v-if="expectedText" data-testid="parent-delay-expected">{{ expectedText }}</p>
+    </div>
 
     <p
       v-if="messageText"
@@ -265,6 +297,28 @@ h1 {
 .btn:focus-visible {
   outline: 3px solid #2563eb;
   outline-offset: 2px;
+}
+.delay {
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.5rem;
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  border-left: 6px solid #c2410c;
+  color: #7c2d12;
+  overflow-wrap: anywhere;
+}
+.delay p {
+  margin: 0;
+}
+.delay p + p {
+  margin-top: 0.25rem;
+  font-weight: 600;
+}
+.delay--clear {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  border-left-color: #047857;
+  color: #065f46;
 }
 .message {
   margin: 0;

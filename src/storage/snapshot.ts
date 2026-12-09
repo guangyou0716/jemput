@@ -11,6 +11,9 @@ import {
   isClockTime,
   isCutoffMinutes,
   type ParentNotice,
+  type DelayNotice,
+  isDelayMinutes,
+  isDelayReason,
   type RollCallEvent,
   type RollCallKind,
   type RosterEntry,
@@ -23,8 +26,10 @@ import type { KeyValueStore } from './kv';
  * Version of the stored document format. Bump it when the shape changes and add a migration below.
  * 1: { trip } (increment 3a). 2: { setup: { routes, children }, trip } (increment 3b).
  * 3: { setup, trip, history: Trip[] } (increment 8: past trips, newest first).
+ * 4: same shape; a trip may carry `delayNotices` (increment 10). Bumped so an older build treats
+ *    such data as newer (copied aside, not saved over) instead of silently dropping the notices.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 export const SNAPSHOT_KEY = 'snapshot';
 
 /** Everything the app keeps on the device. */
@@ -175,10 +180,28 @@ export function parseTrip(v: unknown): Trip | null {
       notices.push({ childId: n.childId, at: n.at });
     }
   }
+  let delays: DelayNotice[] | undefined;
+  if (v.delayNotices !== undefined) {
+    if (!Array.isArray(v.delayNotices)) return null;
+    delays = [];
+    for (const d of v.delayNotices) {
+      if (
+        !isRecord(d) ||
+        !isDelayMinutes(d.minutes) ||
+        !isDelayReason(d.reason) ||
+        !isString(d.at) ||
+        !isInstant(d.at)
+      ) {
+        return null;
+      }
+      delays.push({ minutes: d.minutes, reason: d.reason, at: d.at });
+    }
+  }
   return {
     ...trip,
     ...schedule,
-    ...(notices !== undefined ? { parentNotices: notices } : {})
+    ...(notices !== undefined ? { parentNotices: notices } : {}),
+    ...(delays !== undefined ? { delayNotices: delays } : {})
   };
 }
 
@@ -290,10 +313,12 @@ export interface Defaults {
 /**
  * Migrations from version N to N + 1, keyed by N. Version 1 stored only the trip; the setup it
  * belonged to is the demo setup. Version 2 had no past trips: the history starts empty.
+ * Version 3 had no delay notices: nothing to change.
  */
 const MIGRATIONS: Record<number, (data: unknown, defaults: Defaults) => unknown> = {
   1: (data, defaults) => (isRecord(data) ? { setup: defaults.setup, trip: data.trip } : data),
-  2: (data) => (isRecord(data) ? { setup: data.setup, trip: data.trip, history: [] } : data)
+  2: (data) => (isRecord(data) ? { setup: data.setup, trip: data.trip, history: [] } : data),
+  3: (data) => data
 };
 
 export function parseStored(raw: string, defaults: Defaults): ParseOutcome {

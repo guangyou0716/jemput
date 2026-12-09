@@ -95,6 +95,23 @@ export const en = {
   'history.times': 'Started {start} · ended {end}',
   'history.children': 'Children on this past trip',
   'history.unmarked': 'Not marked',
+  'delay.reason.traffic': 'traffic',
+  'delay.reason.weather': 'weather',
+  'delay.reason.vehicle': 'van check',
+  'delay.reason.other': 'other reason',
+  'driver.delay_title': 'Tell parents about a delay',
+  'driver.delay_minutes': 'How late',
+  'driver.delay_minutes_option': 'About {n} min',
+  'driver.delay_reason': 'Reason',
+  'driver.delay_send': 'Send delay notice',
+  'driver.delay_sent': 'Parents of this trip now see: about {n} min late ({reason}).',
+  'driver.delay_current': 'Delay notice in force: about {n} min late ({reason}), sent {time}.',
+  'driver.delay_clear': 'Back on schedule',
+  'driver.delay_cleared': 'Parents now see that the van is back on schedule.',
+  'parent.delay': 'The van is running about {n} min late ({reason}). Sent by the driver at {time}.',
+  'parent.delay_expected': 'Expected departure about {expected} (scheduled {scheduled}).',
+  'parent.delay_cleared': 'The driver says the van is back on schedule (sent {time}).',
+  'history.delays': 'Delay notices sent: {n} (latest {time})',
 
   'parent.title': 'Parent · {route}',
   'parent.status.planned': 'Not started',
@@ -247,7 +264,11 @@ export const en = {
   'err.children_still_on_board_one':
     'Cannot end the trip: 1 child is still on board ({names}). Check the van.',
   'err.children_still_on_board':
-    'Cannot end the trip: {n} children are still on board ({names}). Check the van.'
+    'Cannot end the trip: {n} children are still on board ({names}). Check the van.',
+  'err.delay_trip_ended': 'This trip has ended; a delay notice can no longer be sent.',
+  'err.delay_minutes_invalid': 'Choose a delay from 0 to {max} minutes.',
+  'err.delay_reason_invalid': 'Choose a reason for the delay.',
+  'err.delay_nothing_to_clear': 'No delay notice is in force, so there is nothing to clear.'
 } as const;
 
 export type MessageKey = keyof typeof en;

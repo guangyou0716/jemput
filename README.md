@@ -86,8 +86,12 @@ with the same roll call.
   for the session so the unreadable data is not overwritten.
 - If IndexedDB is unavailable, the app still works from memory and says that the trip resets on reload.
 
-**Offline / installable:** `public/manifest.webmanifest` (name, theme colour, 192 px, 512 px and maskable icons) and
-`public/sw.js`, a small service worker (production build only). On install it precaches the start page and the build
+**Offline / installable:** one web app manifest per language (`public/manifest.webmanifest`, `manifest.ms.webmanifest`,
+`manifest.zh.webmanifest`: name, description, theme colour, 192 px, 512 px and maskable icons; one shared `id`, so it is
+the same app). The language switch points `<link rel="manifest">` at the matching file, so the app installed from the
+phone's browser is named in the language the user picked (e.g. "jemput · 校车点名"). Browsers read the name when the
+app is installed; an app that is already installed keeps its name until the browser itself updates it. Offline support
+comes from `public/sw.js`, a small service worker (production build only). On install it precaches the start page and the build
 assets the page references; hashed assets are cache-first, page navigations network-first with the cached start page as
 the offline fallback. The roll call data itself lives in IndexedDB, so it is available offline too.
 
@@ -235,8 +239,9 @@ Each past trip has **Download CSV** and **Print**:
   riding"; undone steps are left out). UTF-8 with a byte order mark so Excel shows BM/中文 correctly; fields are
   quoted per RFC 4180, and names that start with `=`, `+`, `-` or `@` get a leading apostrophe so a spreadsheet does
   not run them as formulas (CSV injection). The file is made in the browser (`Blob`); nothing is uploaded.
-- **Print** (or save as PDF from the print dialog): only that trip is printed, without buttons; the rest of the page is
-  hidden and collapsed so no blank pages follow (a Playwright test checks that a short trip is one A4 page).
+- **Print** (or save as PDF from the print dialog): only that trip is printed, headed by the app name in the current
+  language and without buttons; the rest of the page is hidden and collapsed so no blank pages follow (a Playwright
+  test checks that a short trip is one A4 page).
 
 Rows come from `tripReport(trip)` in `src/domain/report.ts` (derived from the roll-call log); CSV helpers are in
 `src/app/csv.ts` and `src/app/tripExport.ts`.

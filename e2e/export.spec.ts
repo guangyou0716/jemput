@@ -77,7 +77,11 @@ test('Print shows only that past trip on paper, then the page is back to normal'
   await page
     .getByTestId('history-item')
     .evaluate((el) => el.setAttribute('data-print-target', 'true'));
+  await expect(page.getByTestId('history-print-head')).toBeHidden();
   await page.emulateMedia({ media: 'print' });
+  // The app name heads the printout, so a sheet on its own says where it came from.
+  await expect(page.getByTestId('history-print-head')).toBeVisible();
+  await expect(page.getByTestId('history-print-head')).toHaveText('jemput · school van roll call');
   await expect(page.getByTestId('history-child-state').first()).toBeVisible();
   await expect(page.getByTestId('history-counts')).toBeVisible();
   await expect(page.getByTestId('start')).toBeHidden();

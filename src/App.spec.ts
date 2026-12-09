@@ -79,11 +79,11 @@ describe('App persistence', () => {
     expect(again.find('[data-testid="storage-notice"]').exists()).toBe(false);
   });
 
-  it('reset demo trip is also remembered after a reload', async () => {
+  it('the next trip is also remembered after a reload', async () => {
     const first = await mountApp();
     await first.find('[data-testid="start"]').trigger('click');
     await first.find('[data-testid="end"]').trigger('click');
-    await first.find('[data-testid="reset"]').trigger('click');
+    await first.find('[data-testid="next-trip-form"]').trigger('submit');
     await settle();
     first.unmount();
 
@@ -125,7 +125,7 @@ describe('App: operator setup', () => {
     expect(again.findAll('.child__name').map((c) => c.text())).toContain('Devi (demo)');
   });
 
-  it('uses the current setup for the next trip after "Reset demo trip"', async () => {
+  it('uses the current setup for the next trip', async () => {
     const w = await mountApp();
     await w.find('[data-testid="start"]').trigger('click');
     await w.find('[data-testid="end"]').trigger('click');
@@ -135,13 +135,13 @@ describe('App: operator setup', () => {
     await w.find('[data-testid="tab-driver"]').trigger('click');
     // The existing (ended) trip keeps its snapshot.
     expect(w.findAll('.child__name').map((c) => c.text())).not.toContain('Devi (demo)');
-    await w.find('[data-testid="reset"]').trigger('click');
+    await w.find('[data-testid="next-trip-form"]').trigger('submit');
     expect(w.find('[data-testid="trip-status"]').text()).toBe('Not started');
     expect(w.findAll('.child__name').map((c) => c.text())).toContain('Devi (demo)');
   });
 
   it('loads a trip saved by increment 3a (format 1) with the demo setup', async () => {
-    const started = startTrip(demoTrip(), '2026-12-10T06:30:00+08:00');
+    const started = startTrip(demoTrip('2026-12-10'), '2026-12-10T06:30:00+08:00');
     if (!started.ok) throw new Error(started.error.message);
     await putRaw(JSON.stringify({ schemaVersion: 1, data: { trip: started.value } }));
     const w = await mountApp();
@@ -149,5 +149,61 @@ describe('App: operator setup', () => {
     expect(w.find('[data-testid="storage-notice"]').exists()).toBe(false);
     await w.find('[data-testid="tab-setup"]').trigger('click');
     expect(w.findAll('li.stop .stop__name')).toHaveLength(3);
+  });
+});
+
+describe("App: today's trip (clock pinned)", () => {
+  /** Only Date is faked: IndexedDB and Vue still use real timers. */
+  function pinClock(instant: string) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(instant));
+  }
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('opens on the trip for today in Malaysia time, not the UTC date', async () => {
+    // 00:30 on 10 Dec in Malaysia is still 9 Dec in UTC.
+    pinClock('2026-12-09T16:30:00Z');
+    const w = await mountApp();
+    expect(w.find('[data-testid="trip-date"]').attributes('datetime')).toBe('2026-12-10');
+    expect(w.find('[data-testid="trip-today"]').exists()).toBe(true);
+    await w.find('[data-testid="tab-parent"]').trigger('click');
+    expect(w.find('[data-testid="parent-trip-date"]').text()).toBe('Thursday, 10 December 2026');
+    expect(w.find('[data-testid="parent-trip-today"]').exists()).toBe(true);
+  });
+
+  it("parent 'not riding' changes today's list before the cut-off", async () => {
+    pinClock('2026-12-10T05:00:00+08:00');
+    const w = await mountApp();
+    await w.find('[data-testid="tab-parent"]').trigger('click');
+    const b = w
+      .findAll('button')
+      .find((x) => x.attributes('aria-label') === 'Not riding today: Aiman (demo)');
+    await b?.trigger('click');
+    await flushPromises();
+    expect(w.find('[data-testid="parent-message"]').text()).toContain('noted');
+  });
+
+  it('moves a saved trip from an earlier day to today only when nothing was recorded on it', async () => {
+    pinClock('2026-12-08T07:00:00+08:00');
+    const first = await mountApp();
+    await first.find('[data-testid="next-trip-form"]').trigger('submit');
+    await settle();
+    first.unmount();
+
+    pinClock('2026-12-10T07:00:00+08:00');
+    const again = await mountApp();
+    expect(again.find('[data-testid="trip-date"]').attributes('datetime')).toBe('2026-12-10');
+    await again.find('[data-testid="start"]').trigger('click');
+    await settle();
+    again.unmount();
+
+    // A started trip is kept on its own day.
+    pinClock('2026-12-11T07:00:00+08:00');
+    const later = await mountApp();
+    expect(later.find('[data-testid="trip-date"]').attributes('datetime')).toBe('2026-12-10');
+    expect(later.find('[data-testid="trip-status"]').text()).toBe('Running');
+    expect(later.find('[data-testid="trip-today"]').exists()).toBe(false);
   });
 });

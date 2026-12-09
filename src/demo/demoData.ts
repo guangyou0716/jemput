@@ -1,8 +1,6 @@
-import { createRoute, planTrip, type Route, type Setup, type Trip } from '../domain';
+import { createRoute, planNextTrip, type Route, type Setup, type Trip } from '../domain';
 
 /** Synthetic demo data only: made-up children, stops and school. */
-export const DEMO_DATE = '2026-12-10';
-
 function demoRoute(): Route {
   const r = createRoute({
     id: 'demo-route',
@@ -21,13 +19,9 @@ function demoRoute(): Route {
 
 export const demoRouteValue = demoRoute();
 
-export function demoTrip(): Trip {
-  const t = planTrip({
-    id: 'demo-trip',
-    route: demoRouteValue,
-    date: DEMO_DATE,
-    children: demoSetup().children
-  });
+/** The demo route's planned trip on a date (YYYY-MM-DD, Malaysia time; the app passes today). */
+export function demoTrip(date: string): Trip {
+  const t = planNextTrip(demoSetup(), demoRouteValue.id, date);
   if (!t.ok) throw new Error(t.error.message);
   return t.value;
 }

@@ -5,7 +5,8 @@ per trip (boarded, dropped off, absent), a parent can say "not riding today", an
 ended while any child is still marked on board** ("no child left on the van").
 
 **Live demo (browser-only, synthetic data): https://jemput-demo.guangyou.workers.dev** — everything runs in your
-browser and is saved only on your device; **Reset demo trip** on the driver screen starts again.
+browser and is saved only on your device. The demo opens on **today's trip** (Malaysia time); after a trip ends,
+**Next trip** on the driver screen plans another one (route and date, default today).
 
 > **Synthetic data only.** Names such as "Aiman (demo)" and "Taman Contoh" are made up. The project does
 > not collect real children's data. No payments, no GPS tracking, no SMS/WhatsApp sending.
@@ -69,7 +70,7 @@ Screenshots: headless Chromium at 390 px wide, synthetic demo data.
 
 ## On-device persistence and offline (increment 3a)
 
-Every change to the trip (start, roll call, undo, end, reset) is saved on the device in **IndexedDB** through a small
+Every change to the trip (start, roll call, undo, end, next trip) is saved on the device in **IndexedDB** through a small
 key-value storage adapter (`src/storage`). After a reload, or when the app is reopened, the driver sees the same trip
 with the same roll call.
 
@@ -99,7 +100,7 @@ only). All changes go through pure domain rules in `src/domain/setup.ts`:
   Stop names are unique on a route ignoring case.
 - Children: name required, must be on a stop of the chosen route; can be moved to another route/stop; can be made
   inactive (kept, but not put on new trips).
-- Trips keep a snapshot of their roster, so setup changes never change an existing trip. **Reset demo trip** plans a fresh
+- Trips keep a snapshot of their roster, so setup changes never change an existing trip. **Next trip** plans a fresh
   trip from the current setup.
 
 | Operator setup, 390 px                          | Operator setup, 1280 px                           |
@@ -144,6 +145,17 @@ otherwise English. `<html lang>` follows the choice (`en`, `ms`, `zh-Hans`), as 
 | --------------------------------------------------------- | -------------------------------------------------------------- |
 | ![Driver screen in Bahasa Melayu](docs/driver-bm-390.png) | ![Parent screen in Simplified Chinese](docs/parent-zh-390.png) |
 
+## Today's trip and dates (increment 6)
+
+- "Today" is the calendar date in Malaysia time (UTC+8, no daylight saving), from the device clock when the app opens
+  (`mytDate` in `src/domain/dates.ts`; the domain never reads the clock itself, tests pin it).
+- The driver picks the route and date of the next trip (default today). A planned trip with nothing recorded yet can
+  still be changed (**Change route or date**); once a roll call or a parent notice exists, it stays on its day.
+- A saved trip from an earlier day that was only planned moves to today when the app opens; trips with anything
+  recorded are kept as they are.
+- Dates are stored as ISO `YYYY-MM-DD` and shown per language with `Intl` (`en-MY`, `ms-MY`, `zh-CN`), e.g.
+  "Thursday, 10 December 2026" / "Khamis, 10 Disember 2026" / "2026年12月10日星期四".
+
 ## Browser tests (Playwright + axe)
 
 `npm run e2e` builds the app, serves the production build and runs Playwright in Chromium at 390 px and 1280 px:
@@ -186,6 +198,8 @@ npm run e2e          # Playwright + axe browser tests (needs: npx playwright ins
 4. ✅ Parent "not riding today" with a cut-off time; parent trip status.
 5. ✅ EN / BM / 简体中文 (language switcher, saved on the device).
 6. ✅ Browser-only demo on Cloudflare Workers static assets.
+7. ✅ Today's trip (Malaysia time), driver picks route and date for the next trip, dates shown per language.
+8. Parent trip timeline (boarded / dropped-off / absent times).
 
 ## License
 

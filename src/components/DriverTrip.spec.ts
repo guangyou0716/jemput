@@ -2,15 +2,30 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import DriverTrip from './DriverTrip.vue';
-import { demoRouteValue, demoTrip } from '../demo/demoData';
+import { demoRouteValue, demoSetup, demoTrip } from '../demo/demoData';
 
 const stopNames = Object.fromEntries(demoRouteValue.stops.map((s) => [s.id, s.name]));
-import { endTrip, markNotRiding, parentNotRiding, startTrip, type Trip } from '../domain';
+import {
+  createRoute,
+  endTrip,
+  markNotRiding,
+  parentNotRiding,
+  startTrip,
+  type Setup,
+  type Trip
+} from '../domain';
+import { setLocale } from '../i18n';
 
 const NOW = '2026-12-10T06:35:00+08:00';
+/** The pinned "today" (Malaysia time) for these tests: nothing here reads the real clock. */
+const TODAY = '2026-12-10';
 
-function mountTrip(initialTrip: Trip = demoTrip()) {
-  return mount(DriverTrip, { props: { initialTrip, stopNames, now: () => NOW } });
+function mountTrip(
+  initialTrip: Trip = demoTrip(TODAY),
+  setup: Setup = demoSetup(),
+  today: string = TODAY
+) {
+  return mount(DriverTrip, { props: { initialTrip, stopNames, now: () => NOW, setup, today } });
 }
 
 type W = ReturnType<typeof mountTrip>;
@@ -117,7 +132,7 @@ describe('driver screen', () => {
   });
 
   it("shows a parent's 'not riding' recorded before the start, and the driver can still board the child", async () => {
-    const base = demoTrip();
+    const base = demoTrip('2026-12-10');
     const nr = markNotRiding(base, 'c5', NOW);
     if (!nr.ok) throw new Error(nr.error.message);
     const w = mountTrip(nr.value);
@@ -127,17 +142,24 @@ describe('driver screen', () => {
     expect(state(w, 'Kavin (demo)')).toBe('On board');
   });
 
-  it('resets the demo trip after it ended', async () => {
-    const w = mountTrip();
+  it('after a trip ended, plans the next trip for today by default', async () => {
+    const w = mountTrip(demoTrip('2026-12-09'));
     await w.find('[data-testid="start"]').trigger('click');
     await w.find('[data-testid="end"]').trigger('click');
-    await w.find('[data-testid="reset"]').trigger('click');
+    const date = w.find<HTMLInputElement>('[data-testid="next-date"]');
+    expect(date.element.value).toBe(TODAY);
+    await w.find('[data-testid="next-trip-form"]').trigger('submit');
     expect(w.find('[data-testid="trip-status"]').text()).toBe('Not started');
+    expect(w.find('[data-testid="trip-date"]').attributes('datetime')).toBe(TODAY);
+    expect(w.find('[data-testid="trip-today"]').exists()).toBe(true);
     expect(state(w, 'Aiman (demo)')).toBe('Expected');
+    expect(w.find('[data-testid="message"]').text()).toBe(
+      'Trip planned: Van 1 · morning, Thursday, 10 December 2026.'
+    );
   });
 
   it('does not change the initial trip object passed in', async () => {
-    const initial = demoTrip();
+    const initial = demoTrip('2026-12-10');
     const before = JSON.stringify(initial);
     const w = mountTrip(initial);
     await w.find('[data-testid="start"]').trigger('click');
@@ -166,25 +188,93 @@ describe('driver screen: change events and reset target', () => {
     expect(w.emitted('change')).toHaveLength(2);
   });
 
-  it('reset restores the resetTrip prop and emits it', async () => {
-    const fresh = demoTrip();
-    const saved = startTrip(demoTrip(), NOW);
-    if (!saved.ok) throw new Error(saved.error.message);
-    const ended = endTrip(saved.value, NOW);
-    if (!ended.ok) throw new Error(ended.error.message);
-    const w = mount(DriverTrip, {
-      props: { initialTrip: ended.value, resetTrip: fresh, stopNames, now: () => NOW }
+  it('the next trip uses the chosen route and date, and is emitted', async () => {
+    const van2 = createRoute({
+      id: 'r2',
+      name: 'Van 2 · afternoon',
+      direction: 'to_home',
+      stops: [{ id: 'x1', name: 'Taman Lain' }]
     });
-    await w.find('[data-testid="reset"]').trigger('click');
-    expect(w.find('[data-testid="trip-status"]').text()).toBe('Not started');
-    const events = w.emitted('change') as [Trip][];
-    expect(events.at(-1)?.[0]).toEqual(fresh);
+    if (!van2.ok) throw new Error(van2.error.message);
+    const base = demoSetup();
+    const setup: Setup = {
+      routes: [...base.routes, van2.value],
+      children: [
+        ...base.children,
+        { id: 'k9', name: 'Zara (demo)', routeId: 'r2', stopId: 'x1', active: true }
+      ]
+    };
+    const started = startTrip(demoTrip('2026-12-09'), NOW);
+    if (!started.ok) throw new Error(started.error.message);
+    const ended = endTrip(started.value, NOW);
+    if (!ended.ok) throw new Error(ended.error.message);
+    const w = mountTrip(ended.value, setup);
+    await w.find('[data-testid="next-route"]').setValue('r2');
+    await w.find('[data-testid="next-date"]').setValue('2026-12-11');
+    await w.find('[data-testid="next-trip-form"]').trigger('submit');
+    const next = (w.emitted('change') as [Trip][]).at(-1)?.[0];
+    expect(next).toMatchObject({
+      id: 'trip-r2-2026-12-11',
+      routeId: 'r2',
+      date: '2026-12-11',
+      status: 'planned',
+      events: []
+    });
+    expect(next?.roster.map((r) => r.name)).toEqual(['Zara (demo)']);
+    expect(w.find('h1').text()).toBe('Van 2 · afternoon');
+    expect(w.find('[data-testid="trip-today"]').exists()).toBe(false);
+  });
+
+  it('refuses an empty date without changing the trip', async () => {
+    const w = mountTrip();
+    await w.find('[data-testid="next-date"]').setValue('');
+    await w.find('[data-testid="next-trip-form"]').trigger('submit');
+    expect(w.emitted('change')).toBeUndefined();
+    expect(w.find('[data-testid="message"]').text()).toBe('Pick a date for the trip.');
+    expect(w.find('[data-testid="message"]').attributes('role')).toBe('alert');
+  });
+
+  it('a planned trip with nothing recorded can change route or date; after a change it cannot', async () => {
+    const w = mountTrip();
+    expect(w.find('details[data-testid="next-trip"]').exists()).toBe(true);
+    await w.find('[data-testid="next-date"]').setValue('2026-12-12');
+    await w.find('[data-testid="next-trip-form"]').trigger('submit');
+    expect(w.find('[data-testid="trip-date"]').attributes('datetime')).toBe('2026-12-12');
+
+    const noted = markNotRiding(demoTrip(TODAY), 'c1', NOW);
+    if (!noted.ok) throw new Error(noted.error.message);
+    const w2 = mountTrip(noted.value);
+    expect(w2.find('[data-testid="next-trip"]').exists()).toBe(false);
+    await w2.find('[data-testid="start"]').trigger('click');
+    expect(w2.find('[data-testid="next-trip"]').exists()).toBe(false);
+  });
+
+  it('says to add a route first when the setup has none', async () => {
+    const w = mountTrip(demoTrip(TODAY), { routes: [], children: [] });
+    expect(w.find('[data-testid="next-no-routes"]').text()).toBe(
+      'Add a route in Operator setup first.'
+    );
+  });
+
+  it('shows the trip date in the chosen language and keeps the ISO date in datetime', async () => {
+    const w = mountTrip();
+    const date = () => w.find('[data-testid="trip-date"]');
+    expect(date().text()).toBe('Thursday, 10 December 2026');
+    setLocale('ms');
+    await w.vm.$nextTick();
+    expect(date().text()).toBe('Khamis, 10 Disember 2026');
+    setLocale('zh');
+    await w.vm.$nextTick();
+    expect(date().text()).toBe('2026年12月10日星期四');
+    expect(date().attributes('datetime')).toBe(TODAY);
+    setLocale('en');
+    localStorage.clear();
   });
 });
 
 describe('driver screen: late parent notices', () => {
   it('shows a late parent notice without changing the child state', () => {
-    const running = startTrip(demoTrip(), '2026-12-10T06:30:00+08:00');
+    const running = startTrip(demoTrip('2026-12-10'), '2026-12-10T06:30:00+08:00');
     if (!running.ok) throw new Error(running.error.message);
     const late = parentNotRiding(running.value, 'c3', '2026-12-10T06:20:00+08:00');
     if (!late.ok) throw new Error(late.error.message);

@@ -5,7 +5,7 @@ import ParentTrip from './components/ParentTrip.vue';
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { demoSetup, demoTrip } from './demo/demoData';
 import { createBrowserStore, Persistence } from './storage';
-import { planTrip, type Setup, type Trip } from './domain';
+import { canReplan, mytDate, planNextTrip, type Setup, type Trip } from './domain';
 import {
   applyDocumentLocale,
   HTML_LANG,
@@ -25,8 +25,10 @@ const persistence = new Persistence(store, { setup: demoSetup() });
 
 const loaded = ref(false);
 const view = ref<View>('driver');
+/** Today in Malaysia time (YYYY-MM-DD), read from the device clock when the app opens. */
+const today = ref(mytDate(Date.now()));
 const setup = shallowRef<Setup>(demoSetup());
-const trip = shallowRef<Trip>(demoTrip());
+const trip = shallowRef<Trip>(demoTrip(today.value));
 /** The notice is kept as a function so it is shown in the language chosen later. */
 const notice = shallowRef<(() => string) | null>(null);
 const noticeText = computed(() => notice.value?.() ?? '');
@@ -38,6 +40,7 @@ onMounted(async () => {
   if (result.status === 'loaded') {
     trip.value = result.snapshot.trip;
     setup.value = result.snapshot.setup;
+    moveUntouchedTripToToday();
   } else if (result.status === 'recovered') {
     const r = result;
     notice.value = () =>
@@ -79,21 +82,15 @@ const stopNames = computed(() => {
 });
 
 /**
- * The trip restored by "Reset demo trip": a fresh planned trip for the same route, built from the
- * current setup (so operator changes show up on the next trip). If the route was removed from the
- * setup, the demo trip is used.
+ * A saved trip from an earlier day that was only planned (nothing recorded on it) moves to today,
+ * so opening the app shows today's trip. Trips with any roll call or parent notice are kept as they
+ * are. Kept in memory only; it is saved with the next change.
  */
-const resetTrip = computed<Trip>(() => {
-  const route = setup.value.routes.find((r) => r.id === trip.value.routeId);
-  if (!route) return demoTrip();
-  const planned = planTrip({
-    id: trip.value.id,
-    route,
-    date: trip.value.date,
-    children: setup.value.children
-  });
-  return planned.ok ? planned.value : demoTrip();
-});
+function moveUntouchedTripToToday() {
+  if (!canReplan(trip.value) || trip.value.date >= today.value) return;
+  const moved = planNextTrip(setup.value, trip.value.routeId, today.value);
+  if (moved.ok) trip.value = moved.value;
+}
 
 async function onTripChange(next: Trip) {
   trip.value = next;
@@ -170,13 +167,15 @@ async function onSetupChange(next: Setup) {
         v-if="view === 'driver'"
         :initial-trip="trip"
         :stop-names="stopNames"
-        :reset-trip="resetTrip"
+        :setup="setup"
+        :today="today"
         @change="onTripChange"
       />
       <ParentTrip
         v-else-if="view === 'parent'"
         :trip="trip"
         :stop-names="stopNames"
+        :today="today"
         @change="onParentChange"
       />
       <OperatorSetup v-else :setup="setup" @change="onSetupChange" />

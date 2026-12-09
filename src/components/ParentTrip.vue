@@ -9,12 +9,14 @@ import {
   type RosterEntry,
   type Trip
 } from '../domain';
-import { errorText, hhmm, t, type MessageKey } from '../i18n';
+import { errorText, formatDate, hhmm, t, type MessageKey } from '../i18n';
 
 const props = defineProps<{
   trip: Trip;
   stopNames?: Record<string, string>;
   now?: () => string;
+  /** Today in Malaysia time (YYYY-MM-DD), to label today's trip. */
+  today?: string;
 }>();
 
 const emit = defineEmits<{ change: [trip: Trip] }>();
@@ -89,7 +91,13 @@ function onNotRiding(childId: string) {
     <header>
       <h1 id="parent-title">{{ t('parent.title', { route: trip.routeName }) }}</h1>
       <p class="muted">
-        {{ trip.date }} ·
+        <time :datetime="trip.date" data-testid="parent-trip-date">{{
+          formatDate(trip.date)
+        }}</time>
+        <span v-if="today !== undefined && trip.date === today" data-testid="parent-trip-today">
+          {{ t('date.today') }}</span
+        >
+        ·
         <span class="pill" :data-status="trip.status" data-testid="parent-trip-status">{{
           t(`parent.status.${trip.status}`)
         }}</span>

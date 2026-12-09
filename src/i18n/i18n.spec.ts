@@ -17,6 +17,7 @@ import {
   CATALOGS,
   detectLocale,
   errorText,
+  formatDate,
   joinNames,
   locale,
   LOCALE_STORAGE_KEY,
@@ -243,5 +244,27 @@ describe('storageText', () => {
     );
     setLocale('zh');
     expect(storageText('not_json')).toBe('已保存的数据不是有效的 JSON。');
+  });
+});
+
+describe('formatDate', () => {
+  it.each([
+    ['en', 'Thursday, 10 December 2026'],
+    ['ms', 'Khamis, 10 Disember 2026'],
+    ['zh', '2026年12月10日星期四']
+  ] as const)('%s shows the stored ISO date in its own words', (l, text) => {
+    setLocale(l);
+    expect(formatDate('2026-12-10')).toBe(text);
+  });
+
+  it('shows the calendar day itself whatever the device time zone (no UTC shift)', () => {
+    setLocale('en');
+    expect(formatDate('2027-01-01')).toBe('Friday, 1 January 2027');
+    expect(formatDate('2028-02-29')).toBe('Tuesday, 29 February 2028');
+  });
+
+  it('leaves anything that is not YYYY-MM-DD as it is', () => {
+    expect(formatDate('')).toBe('');
+    expect(formatDate('10/12/2026')).toBe('10/12/2026');
   });
 });

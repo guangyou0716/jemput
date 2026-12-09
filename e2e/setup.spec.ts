@@ -34,7 +34,7 @@ test('operator setup: stops in driving order and children persist and feed the n
   await page.getByTestId('tab-driver').click();
   await page.getByTestId('start').click();
   await page.getByTestId('end').click();
-  await page.getByTestId('reset').click();
+  await page.getByTestId('next-plan').click();
   await expect(page.locator('ol.stops > li.stop > .stop__name')).toHaveText([
     'Taman Contoh',
     'Flat Sri Contoh',

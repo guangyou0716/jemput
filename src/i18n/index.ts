@@ -122,3 +122,26 @@ export function hhmm(instant: string): string {
     timeZone: 'Asia/Kuala_Lumpur'
   });
 }
+
+/** Locale tag for dates: Malaysian English, Malay (Malaysia), Simplified Chinese. */
+export const DATE_LOCALE: Record<Locale, string> = { en: 'en-MY', ms: 'ms-MY', zh: 'zh-CN' };
+
+/**
+ * A stored trip date (YYYY-MM-DD) for display in the current language, e.g.
+ * "Thursday, 10 December 2026" / "Khamis, 10 Disember 2026" / "2026年12月10日星期四".
+ * The date is a calendar day, so it is formatted at UTC midnight (no time-zone shift).
+ * Anything that is not YYYY-MM-DD is shown as it is.
+ */
+export function formatDate(date: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return date;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (Number.isNaN(d.getTime())) return date;
+  return new Intl.DateTimeFormat(DATE_LOCALE[locale.value], {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC'
+  }).format(d);
+}

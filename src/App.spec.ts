@@ -285,6 +285,33 @@ describe('App: past trips (clock pinned)', () => {
     expect(again.find('[data-testid="history"]').exists()).toBe(false);
   });
 
+  it('keeps a cancelled trip as a past trip and shows it to parents first', async () => {
+    pinClock('2026-12-10T05:45:00+08:00');
+    const w = await mountApp();
+    await w.find('[data-testid="cancel-reason"]').setValue('weather');
+    await w.find('[data-testid="cancel-confirm"]').trigger('submit');
+    await settle();
+    expect(w.find('[data-testid="trip-status"]').text()).toBe('Cancelled');
+    await w.find('[data-testid="tab-parent"]').trigger('click');
+    expect(w.find('[data-testid="parent-cancelled"]').text()).toContain('weather or flood');
+    w.unmount();
+
+    // Still cancelled after a reload; planning the same route again keeps the cancel in history.
+    pinClock('2026-12-10T06:00:00+08:00');
+    const again = await mountApp();
+    expect(again.find('[data-testid="trip-status"]').text()).toBe('Cancelled');
+    await again.find('[data-testid="next-trip-form"]').trigger('submit');
+    await settle();
+    expect(again.find('[data-testid="trip-status"]').text()).toBe('Not started');
+    const items = again.findAll('[data-testid="history-item"]');
+    expect(items).toHaveLength(1);
+    expect(items[0]?.find('[data-testid="history-cancelled"]').text()).toBe(
+      'Cancelled at 05:45: weather or flood'
+    );
+    expect(items[0]?.find('[data-testid="history-times"]').exists()).toBe(false);
+    expect(items[0]?.findAll('[data-testid="history-child-state"]')[0]?.text()).toBe('No trip');
+  });
+
   it('does not keep a planned trip that only moved to another route or date', async () => {
     pinClock('2026-12-10T06:00:00+08:00');
     const w = await mountApp();

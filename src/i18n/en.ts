@@ -35,6 +35,7 @@ export const en = {
   'status.planned': 'Not started',
   'status.running': 'Running',
   'status.ended': 'Ended',
+  'state.no_trip': 'No trip',
   'state.expected': 'Expected',
   'state.boarded': 'On board',
   'state.dropped_off': 'Dropped off',
@@ -88,9 +89,9 @@ export const en = {
   'date.today': '(Today)',
   'history.title': 'Past trips',
   'history.note':
-    'Ended trips are kept on this device, newest first (the latest {limit}). Read only.',
+    'Ended and cancelled trips are kept on this device, newest first (the latest {limit}). Read only.',
   'history.empty':
-    'No past trips yet. An ended trip moves here when the driver plans the next trip.',
+    'No past trips yet. An ended or cancelled trip moves here when the driver plans the next trip.',
   'history.counts': 'Dropped off {dropped} · Absent {absent} · Not riding {notRiding}',
   'history.times': 'Started {start} · ended {end}',
   'history.children': 'Children on this past trip',
@@ -283,7 +284,29 @@ export const en = {
   'err.delay_trip_ended': 'This trip has ended; a delay notice can no longer be sent.',
   'err.delay_minutes_invalid': 'Choose a delay from 0 to {max} minutes.',
   'err.delay_reason_invalid': 'Choose a reason for the delay.',
-  'err.delay_nothing_to_clear': 'No delay notice is in force, so there is nothing to clear.'
+  'err.delay_nothing_to_clear': 'No delay notice is in force, so there is nothing to clear.',
+  'status.cancelled': 'Cancelled',
+  'term.cancelled': 'cancelled',
+  'parent.status.cancelled': 'Cancelled',
+  'driver.cancel_summary': 'Cancel this trip',
+  'driver.cancel_reason': 'Why it is cancelled',
+  'driver.cancel_help':
+    'Parents of this trip will see that the van is not coming. This cannot be undone: if the trip is needed after all, plan it again.',
+  'driver.cancel_confirm': 'Cancel trip',
+  'driver.cancel_sent': 'Parents of this trip now see that it is cancelled.',
+  'driver.cancelled': 'Trip cancelled.',
+  'driver.cancelled_detail': 'Cancelled at {time}: {reason}.',
+  'cancel.reason.school_holiday': 'school holiday or school closed',
+  'cancel.reason.vehicle': 'van problem',
+  'cancel.reason.weather': 'weather or flood',
+  'cancel.reason.other': 'other reason',
+  'parent.cancelled': 'The driver cancelled this trip at {time} ({reason}). The van is not coming.',
+  'history.cancelled': 'Cancelled at {time}: {reason}',
+  'export.cancelled': 'Cancelled at',
+  'export.cancel_reason': 'Cancel reason',
+  'err.trip_cancelled_locked': 'This trip was cancelled; it can no longer change.',
+  'err.cancel_only_planned': 'Only a trip that has not started can be cancelled.',
+  'err.cancel_reason_invalid': 'Choose a reason for cancelling the trip.'
 } as const;
 
 export type MessageKey = keyof typeof en;

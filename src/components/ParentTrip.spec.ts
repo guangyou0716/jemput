@@ -3,7 +3,17 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import ParentTrip from './ParentTrip.vue';
 import { demoRouteValue, demoTrip } from '../demo/demoData';
-import { board, dropOff, endTrip, markAbsent, startTrip, undoLast, type Trip } from '../domain';
+import {
+  board,
+  cancelTrip,
+  dropOff,
+  endTrip,
+  markAbsent,
+  postDelay,
+  startTrip,
+  undoLast,
+  type Trip
+} from '../domain';
 import { setLocale } from '../i18n';
 
 const stopNames = Object.fromEntries(demoRouteValue.stops.map((s) => [s.id, s.name]));
@@ -130,5 +140,51 @@ describe('parent screen: trip timeline', () => {
     expect(lines(w, 'c2')).toEqual(['06:30 行程开始', '06:41 已上车']);
     setLocale('en');
     localStorage.clear();
+  });
+});
+
+describe('parent screen: cancelled trip', () => {
+  function cancelled(): Trip {
+    const d = postDelay(demoTrip('2026-12-10'), 10, 'traffic', '2026-12-10T05:40:00+08:00');
+    if (!d.ok) throw d.error;
+    const c = cancelTrip(d.value, 'weather', '2026-12-10T05:45:00+08:00');
+    if (!c.ok) throw c.error;
+    return c.value;
+  }
+
+  it('says the van is not coming, hides the delay and the "not riding" buttons', () => {
+    const w = mountParent('2026-12-10T05:50:00+08:00', cancelled());
+    expect(w.find('[data-testid="parent-trip-status"]').text()).toBe('Cancelled');
+    const banner = w.find('[data-testid="parent-cancelled"]');
+    expect(banner.attributes('role')).toBe('status');
+    expect(banner.text()).toBe(
+      'The driver cancelled this trip at 05:45 (weather or flood). The van is not coming.'
+    );
+    expect(w.find('[data-testid="parent-delay"]').exists()).toBe(false);
+    expect(w.findAll('[aria-label^="Not riding today"]')).toHaveLength(0);
+    // Nobody is waiting for the van: unmarked children say "No trip", not "Expected".
+    expect(w.findAll('[data-testid="parent-child-state"]').map((x) => x.text())).toEqual([
+      'No trip',
+      'No trip',
+      'No trip',
+      'No trip',
+      'No trip'
+    ]);
+  });
+
+  it('shows no banner for a trip that was not cancelled', () => {
+    const w = mountParent('2026-12-10T05:50:00+08:00');
+    expect(w.find('[data-testid="parent-cancelled"]').exists()).toBe(false);
+  });
+
+  it('follows the language', async () => {
+    const w = mountParent('2026-12-10T05:50:00+08:00', cancelled());
+    setLocale('zh');
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="parent-cancelled"]').text()).toBe(
+      '司机已于05:45取消此行程（天气或水灾）。校车不会来。'
+    );
+    expect(w.find('[data-testid="parent-trip-status"]').text()).toBe('已取消');
+    setLocale('en');
   });
 });

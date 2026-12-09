@@ -105,6 +105,13 @@ export function parentNotRiding(
       'trip_ended_no_notices'
     );
   }
+  if (trip.status === 'cancelled') {
+    return err(
+      'trip_not_running',
+      'This trip was cancelled; it can no longer change.',
+      'trip_cancelled_locked'
+    );
+  }
   const state = childState(trip, childId);
   if (state === 'not_riding') return ok({ trip, outcome: 'already_not_riding' });
   if (state === 'boarded' || state === 'dropped_off') {

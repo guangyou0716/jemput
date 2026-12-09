@@ -11,7 +11,7 @@ import {
 } from '../domain';
 import { formatDate, hhmm, t, type MessageKey } from '../i18n';
 
-/** Past (ended) trips kept on the device, newest first. Read only: nothing here changes them. */
+/** Past (ended or cancelled) trips kept on the device, newest first. Read only: nothing here changes them. */
 const props = defineProps<{
   history: readonly Trip[];
   stopNames?: Record<string, string>;
@@ -21,8 +21,9 @@ function stopName(stopId: string): string {
   return props.stopNames?.[stopId] ?? stopId;
 }
 
-function stateLabel(s: ChildState): string {
-  return s === 'expected' ? t('history.unmarked') : t(`parent.state.${s}` as MessageKey);
+function stateLabel(s: ChildState, trip: Trip): string {
+  if (s !== 'expected') return t(`parent.state.${s}` as MessageKey);
+  return trip.status === 'cancelled' ? t('state.no_trip') : t('history.unmarked');
 }
 
 /** Key of the past trip being printed: only that trip is shown on paper (see style.css). */
@@ -67,7 +68,7 @@ const items = computed(() =>
     const summary = summarize(trip);
     return {
       // Unique: the history never holds the same recorded trip twice.
-      key: `${trip.id}|${trip.startedAt ?? ''}|${trip.endedAt ?? ''}`,
+      key: `${trip.id}|${trip.startedAt ?? ''}|${trip.endedAt ?? ''}|${trip.cancelledAt ?? ''}`,
       trip,
       summary,
       children: trip.roster.map((r) => ({
@@ -120,6 +121,18 @@ const items = computed(() =>
               t('history.times', { start: hhmm(item.trip.startedAt), end: hhmm(item.trip.endedAt) })
             }}
           </p>
+          <p
+            v-if="item.trip.cancelledAt && item.trip.cancelReason"
+            class="history__cancelled"
+            data-testid="history-cancelled"
+          >
+            {{
+              t('history.cancelled', {
+                time: hhmm(item.trip.cancelledAt),
+                reason: t(`cancel.reason.${item.trip.cancelReason}` as MessageKey)
+              })
+            }}
+          </p>
           <p v-if="item.trip.delayNotices?.length" class="muted" data-testid="history-delays">
             {{
               t('history.delays', {
@@ -136,7 +149,7 @@ const items = computed(() =>
                 class="history__state"
                 :data-state="c.state"
                 data-testid="history-child-state"
-                >{{ stateLabel(c.state) }}</span
+                >{{ stateLabel(c.state, item.trip) }}</span
               >
               <span v-if="c.events.length" class="history__events">
                 <span v-for="(e, i) in c.events" :key="i"
@@ -187,6 +200,12 @@ const items = computed(() =>
   margin-top: 1.5rem;
   padding-top: 1rem;
   border-top: 1px solid #e5e7eb;
+}
+.history__cancelled {
+  margin: 0;
+  color: #991b1b;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .history__title {
   margin: 0 0 0.25rem;

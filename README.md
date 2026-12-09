@@ -11,7 +11,7 @@ browser and is saved only on your device. The demo opens on **today's trip** (Ma
 > **Synthetic data only.** Names such as "Aiman (demo)" and "Taman Contoh" are made up. The project does
 > not collect real children's data. No payments, no GPS tracking, no SMS/WhatsApp sending.
 
-Status: increment 11 (driver, parent and operator setup screens in **English, Bahasa Melayu and 简体中文**; parent "not riding today" with a cut-off; driver delay notice to parents; past trips as CSV or printed; on-device persistence in IndexedDB; installable, works offline; Playwright e2e + axe in CI).
+Status: increment 12 (driver, parent and operator setup screens in **English, Bahasa Melayu and 简体中文**; parent "not riding today" with a cut-off; driver delay notice to parents; cancel a trip that has not started; past trips as CSV or printed; on-device persistence in IndexedDB; installable, works offline; Playwright e2e + axe in CI).
 
 ## Why
 
@@ -74,9 +74,10 @@ Every change to the trip (start, roll call, undo, end, next trip) is saved on th
 key-value storage adapter (`src/storage`). After a reload, or when the app is reopened, the driver sees the same trip
 with the same roll call.
 
-- The stored document carries a `schemaVersion` (currently 4: setup + trip + past trips; trips may carry delay
-  notices). Older formats are migrated step by step (format 1 stored only the trip; it is loaded with the demo setup;
-  format 2 had no past trips, so the history starts empty; format 3 had no delay notices); data written
+- The stored document carries a `schemaVersion` (currently 5: setup + trip + past trips; trips may carry delay
+  notices and may be cancelled). Older formats are migrated step by step (format 1 stored only the trip; it is loaded
+  with the demo setup; format 2 had no past trips, so the history starts empty; format 3 had no delay notices; format 4
+  had no cancelled trips); data written
   by a **newer** format is not used.
 - Stored data is validated before use (trip fields, calendar dates, ISO instants with a zone, roster children unique,
   event sequence numbers strictly increasing). Unknown extra fields are dropped.
@@ -205,6 +206,25 @@ by SMS, WhatsApp or push.
 | Driver sends a delay notice (390 px)                                                        | Parent sees the delay and the expected departure (390 px)                                |
 | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | ![Driver screen with a delay notice in force and the delay form](docs/driver-delay-390.png) | ![Parent screen with the delay banner and expected departure](docs/parent-delay-390.png) |
+
+## Cancel a trip (increment 12)
+
+When the van will not run (school holiday, van problem, flood...), the driver opens **Cancel this trip** under
+**Start trip**, picks a reason and taps **Cancel trip**. It is folded away so it is never one stray tap, and the help
+text says what happens. Parents of that trip then see a red banner: the driver cancelled the trip at HH:MM (reason),
+the van is not coming. Their "Not riding today" buttons and any delay banner are gone, and children show **No trip**
+instead of "Expected".
+
+Rules (in `src/domain/cancel.ts`, unit-tested): only a **planned** trip can be cancelled. A running trip cannot: children
+may be on board, so it has to be ended through the roll call and its "no child left on the van" check. A cancelled
+trip is locked (no start, roll call, undo, delay or parent notice), keeps what was already sent (parent "not riding",
+delay notices), and moves to **Past trips** when the next trip is planned, with when and why it was cancelled (also in
+the CSV). If the trip is needed after all, the driver plans it again; the cancelled one and the new one are both kept.
+Storage moved to format 5 so that an older build treats data with a cancelled trip as newer instead of failing on it.
+
+| Driver cancels a planned trip (390 px)                                                   | Parent sees that the van is not coming (390 px)                                                           |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| ![Driver screen with the cancel form open and a reason](docs/driver-cancel-form-390.png) | ![Parent screen with the trip cancelled banner and No trip for each child](docs/parent-cancelled-390.png) |
 
 ## Export or print a past trip (increment 11)
 

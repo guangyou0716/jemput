@@ -3,17 +3,38 @@ import type { Trip } from './model';
 /** How many past trips are kept on the device. Older ones are dropped when a new one is added. */
 export const HISTORY_LIMIT = 30;
 
-/** True when two stored trips are the same recorded trip (same id, started and ended at the same instants). */
+/**
+ * True when two stored trips are the same recorded trip (same id, started, ended and cancelled at
+ * the same instants). A trip cancelled and then planned again for the same route and day has the
+ * same id, so the instants tell them apart.
+ */
 export function sameRecordedTrip(a: Trip, b: Trip): boolean {
-  return a.id === b.id && a.startedAt === b.startedAt && a.endedAt === b.endedAt;
+  return (
+    a.id === b.id &&
+    a.startedAt === b.startedAt &&
+    a.endedAt === b.endedAt &&
+    a.cancelledAt === b.cancelledAt
+  );
 }
 
-/** Newest first: later trip date first, then the later end time (ISO instants compared as points in time). */
+/** When a past trip finished: ended, or cancelled. */
+function finishedAt(trip: Trip): number {
+  const at = trip.endedAt ?? trip.cancelledAt;
+  return at ? Date.parse(at) : 0;
+}
+
+/** True for a trip that can be kept as a past trip: ended, or cancelled. */
+export function isFinished(trip: Trip): boolean {
+  return trip.status === 'ended' || trip.status === 'cancelled';
+}
+
+/**
+ * Newest first: later trip date first, then the later end (or cancel) time (ISO instants compared
+ * as points in time).
+ */
 function newestFirst(a: Trip, b: Trip): number {
   if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-  const ea = a.endedAt ? Date.parse(a.endedAt) : 0;
-  const eb = b.endedAt ? Date.parse(b.endedAt) : 0;
-  return eb - ea;
+  return finishedAt(b) - finishedAt(a);
 }
 
 /**
@@ -30,8 +51,9 @@ export function normalizeHistory(history: readonly Trip[], limit = HISTORY_LIMIT
 }
 
 /**
- * Adds a finished trip to the history when the next trip replaces it. Only ended trips are kept:
- * a running trip cannot be replaced, and a planned trip with nothing recorded has nothing to keep.
+ * Adds a finished trip to the history when the next trip replaces it. Only ended and cancelled
+ * trips are kept: a running trip cannot be replaced, and a planned trip with nothing recorded has
+ * nothing to keep.
  * Returns the same array when nothing was added.
  */
 export function archiveTrip(
@@ -39,7 +61,7 @@ export function archiveTrip(
   trip: Trip,
   limit = HISTORY_LIMIT
 ): readonly Trip[] {
-  if (trip.status !== 'ended') return history;
+  if (!isFinished(trip)) return history;
   if (history.some((h) => sameRecordedTrip(h, trip))) return history;
   return normalizeHistory([trip, ...history], limit);
 }

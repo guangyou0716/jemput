@@ -33,6 +33,7 @@ export const ms: Record<MessageKey, string> = {
   'status.planned': 'Belum bermula',
   'status.running': 'Sedang berjalan',
   'status.ended': 'Tamat',
+  'state.no_trip': 'Tiada perjalanan',
   'state.expected': 'Dijangka',
   'state.boarded': 'Dalam van',
   'state.dropped_off': 'Sudah diturunkan',
@@ -86,9 +87,9 @@ export const ms: Record<MessageKey, string> = {
   'date.today': '(Hari ini)',
   'history.title': 'Perjalanan lepas',
   'history.note':
-    'Perjalanan yang tamat disimpan pada peranti ini, terbaru dahulu ({limit} yang terkini). Untuk dibaca sahaja.',
+    'Perjalanan yang tamat atau dibatalkan disimpan pada peranti ini, terbaru dahulu ({limit} yang terkini). Untuk dibaca sahaja.',
   'history.empty':
-    'Belum ada perjalanan lepas. Perjalanan yang tamat dipindahkan ke sini apabila pemandu merancang perjalanan seterusnya.',
+    'Belum ada perjalanan lepas. Perjalanan yang tamat atau dibatalkan dipindahkan ke sini apabila pemandu merancang perjalanan seterusnya.',
   'history.counts': 'Diturunkan {dropped} · Tidak hadir {absent} · Tidak naik {notRiding}',
   'history.times': 'Bermula {start} · tamat {end}',
   'history.children': 'Kanak-kanak dalam perjalanan lepas ini',
@@ -283,5 +284,28 @@ export const ms: Record<MessageKey, string> = {
   'err.delay_minutes_invalid': 'Pilih kelewatan dari 0 hingga {max} minit.',
   'err.delay_reason_invalid': 'Pilih sebab kelewatan.',
   'err.delay_nothing_to_clear':
-    'Tiada notis lewat yang berkuat kuasa, jadi tiada apa untuk dibatalkan.'
+    'Tiada notis lewat yang berkuat kuasa, jadi tiada apa untuk dibatalkan.',
+  'status.cancelled': 'Dibatalkan',
+  'term.cancelled': 'dibatalkan',
+  'parent.status.cancelled': 'Dibatalkan',
+  'driver.cancel_summary': 'Batalkan perjalanan ini',
+  'driver.cancel_reason': 'Sebab dibatalkan',
+  'driver.cancel_help':
+    'Ibu bapa bagi perjalanan ini akan dimaklumkan bahawa van tidak datang. Tindakan ini tidak boleh diundur: jika perjalanan masih diperlukan, rancang semula.',
+  'driver.cancel_confirm': 'Batalkan perjalanan',
+  'driver.cancel_sent': 'Ibu bapa bagi perjalanan ini kini melihat bahawa ia dibatalkan.',
+  'driver.cancelled': 'Perjalanan dibatalkan.',
+  'driver.cancelled_detail': 'Dibatalkan pada {time}: {reason}.',
+  'cancel.reason.school_holiday': 'cuti sekolah atau sekolah ditutup',
+  'cancel.reason.vehicle': 'masalah van',
+  'cancel.reason.weather': 'cuaca atau banjir',
+  'cancel.reason.other': 'sebab lain',
+  'parent.cancelled':
+    'Pemandu membatalkan perjalanan ini pada {time} ({reason}). Van tidak akan datang.',
+  'history.cancelled': 'Dibatalkan pada {time}: {reason}',
+  'export.cancelled': 'Dibatalkan pada',
+  'export.cancel_reason': 'Sebab pembatalan',
+  'err.trip_cancelled_locked': 'Perjalanan ini telah dibatalkan; ia tidak boleh diubah lagi.',
+  'err.cancel_only_planned': 'Hanya perjalanan yang belum bermula boleh dibatalkan.',
+  'err.cancel_reason_invalid': 'Pilih sebab pembatalan perjalanan.'
 };

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
+import CancelTrip from './CancelTrip.vue';
 import DelayPanel from './DelayPanel.vue';
 import NextTripForm from './NextTripForm.vue';
 import {
   board,
+  cancelTrip,
   canReplan,
   childStates,
   parentNoticesFor,
@@ -16,6 +18,7 @@ import {
   startTrip,
   summarize,
   undoLast,
+  type CancelReason,
   type ChildState,
   type DelayReason,
   type Result,
@@ -84,6 +87,8 @@ const groups = computed(() => {
 });
 
 function stateLabel(s: ChildState): string {
+  // Nobody is waiting for a cancelled trip: an unmarked child is not "expected".
+  if (s === 'expected' && trip.value.status === 'cancelled') return t('state.no_trip');
   return t(`state.${s}` as MessageKey);
 }
 
@@ -139,10 +144,23 @@ function onDelay(minutes: number, reason: DelayReason) {
     message.value = () => t('driver.delay_cleared');
   }
 }
+function onCancel(reason: CancelReason) {
+  apply(cancelTrip(trip.value, reason, clock()), 'driver.cancel_sent');
+}
+const cancelText = computed(() =>
+  trip.value.cancelledAt && trip.value.cancelReason
+    ? t('driver.cancelled_detail', {
+        time: hhmm(trip.value.cancelledAt),
+        reason: t(`cancel.reason.${trip.value.cancelReason}` as MessageKey)
+      })
+    : ''
+);
 /** A planned trip with nothing recorded yet can still move to another route or date. */
 const replannable = computed(() => canReplan(trip.value));
-/** Date offered for the next trip: today after a trip ended, else the planned trip's date. */
-const nextDate = computed(() => (trip.value.status === 'ended' ? props.today : trip.value.date));
+/** Date offered for the next trip: today after a trip ended or was cancelled, else the planned trip's date. */
+const nextDate = computed(() =>
+  trip.value.status === 'ended' || trip.value.status === 'cancelled' ? props.today : trip.value.date
+);
 
 function onPlanNext(routeId: string, date: string) {
   if (date === '') {
@@ -219,9 +237,14 @@ function onPlanNext(routeId: string, date: string) {
           @plan="onPlanNext"
         />
       </details>
+      <CancelTrip @cancel="onCancel" />
     </div>
 
-    <DelayPanel v-if="trip.status !== 'ended'" :trip="trip" @send="onDelay" />
+    <DelayPanel
+      v-if="trip.status === 'planned' || trip.status === 'running'"
+      :trip="trip"
+      @send="onDelay"
+    />
 
     <div v-if="lateNotices.length" class="late-notices" data-testid="late-notices">
       <strong>{{ t('driver.late_title') }}</strong>
@@ -347,6 +370,26 @@ function onPlanNext(routeId: string, date: string) {
         />
       </section>
     </footer>
+
+    <footer
+      v-else-if="trip.status === 'cancelled'"
+      class="end end--cancelled"
+      data-testid="cancelled"
+    >
+      <p>
+        <strong>{{ t('driver.cancelled') }}</strong>{{ ' '
+        }}<span data-testid="cancelled-detail">{{ cancelText }}</span>
+      </p>
+      <section class="next next--open" aria-labelledby="next-title" data-testid="next-trip">
+        <h2 id="next-title" class="next__title">{{ t('driver.next_title') }}</h2>
+        <NextTripForm
+          :routes="setup.routes"
+          :route-id="trip.routeId"
+          :date="nextDate"
+          @plan="onPlanNext"
+        />
+      </section>
+    </footer>
   </section>
 </template>
 
@@ -378,6 +421,10 @@ function onPlanNext(routeId: string, date: string) {
 .pill[data-status='ended'] {
   background: #dbeafe;
   color: #1e40af;
+}
+.pill[data-status='cancelled'] {
+  background: #fee2e2;
+  color: #991b1b;
 }
 .counts {
   display: grid;
@@ -541,6 +588,13 @@ function onPlanNext(routeId: string, date: string) {
   background: #eff6ff;
   border-radius: 0.5rem;
   padding: 0.75rem;
+}
+.end--cancelled {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
 }
 .start {
   display: flex;

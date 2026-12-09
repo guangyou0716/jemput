@@ -55,8 +55,21 @@ const cutoffText = computed(() => {
   });
 });
 
-/** The driver's latest delay message (a delay in force, or "back on schedule"), while not ended. */
-const delay = computed(() => (trip.value.status === 'ended' ? null : latestDelay(trip.value)));
+/** The driver's latest delay message (a delay in force, or "back on schedule"), while planned or running. */
+const delay = computed(() =>
+  trip.value.status === 'planned' || trip.value.status === 'running'
+    ? latestDelay(trip.value)
+    : null
+);
+/** The driver cancelled the trip: the van is not coming. */
+const cancelText = computed(() =>
+  trip.value.status === 'cancelled' && trip.value.cancelledAt && trip.value.cancelReason
+    ? t('parent.cancelled', {
+        time: hhmm(trip.value.cancelledAt),
+        reason: t(`cancel.reason.${trip.value.cancelReason}` as MessageKey)
+      })
+    : ''
+);
 const delayText = computed(() => {
   const d = delay.value;
   if (!d) return '';
@@ -75,6 +88,8 @@ const expectedText = computed(() => {
 });
 
 function stateLabel(s: ChildState): string {
+  // Nobody is waiting for a cancelled trip: an unmarked child is not "expected".
+  if (s === 'expected' && trip.value.status === 'cancelled') return t('state.no_trip');
   return t(`parent.state.${s}` as MessageKey);
 }
 
@@ -131,6 +146,10 @@ function onNotRiding(childId: string) {
       <p class="muted" data-testid="cutoff-info">{{ cutoffText }}</p>
     </header>
 
+    <p v-if="cancelText" class="cancelled" role="status" data-testid="parent-cancelled">
+      {{ cancelText }}
+    </p>
+
     <div
       v-if="delay"
       class="delay"
@@ -181,7 +200,7 @@ function onNotRiding(childId: string) {
           </li>
         </ol>
         <button
-          v-if="trip.status !== 'ended'"
+          v-if="trip.status === 'planned' || trip.status === 'running'"
           type="button"
           class="btn"
           :aria-label="t('parent.not_riding_label', { name: c.name })"
@@ -218,6 +237,20 @@ h1 {
 .pill[data-status='running'] {
   background: #ccfbf1;
   color: #115e59;
+}
+.pill[data-status='cancelled'] {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.cancelled {
+  margin: 0;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-left: 6px solid #b91c1c;
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  color: #7f1d1d;
+  overflow-wrap: anywhere;
 }
 .pill[data-status='ended'] {
   background: #dbeafe;

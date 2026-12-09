@@ -45,7 +45,7 @@ export function expectedDeparture(trip: Trip): string | null {
 /**
  * Driver: tell the parents of this trip that the van is running about `minutes` late, or (with 0)
  * that it is back on schedule. Allowed while the trip is planned or running; the roll call is not
- * changed. Refused after the trip has ended, for minutes outside 0..MAX_DELAY_MINUTES, for an
+ * changed. Refused after the trip has ended or was cancelled, for minutes outside 0..MAX_DELAY_MINUTES, for an
  * unknown reason, and for "back on schedule" when no delay is in force.
  */
 export function postDelay(
@@ -67,6 +67,13 @@ export function postDelay(
       'trip_not_running',
       'This trip has ended; a delay notice can no longer be sent.',
       'delay_trip_ended'
+    );
+  }
+  if (trip.status === 'cancelled') {
+    return err(
+      'trip_not_running',
+      'This trip was cancelled; it can no longer change.',
+      'trip_cancelled_locked'
     );
   }
   if (!isDelayMinutes(minutes)) {

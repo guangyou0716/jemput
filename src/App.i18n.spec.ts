@@ -67,6 +67,22 @@ async function tour(w: W): Promise<string[]> {
   seen.push(pageText(w));
   await click(w, 'tab-parent');
   seen.push(pageText(w));
+  // Cancel: plan the next trip, cancel it (driver + parent), then plan again so it is a past trip.
+  // (The end above was refused: Aiman is still on board. Drop him off and end the trip.)
+  await click(w, 'tab-driver');
+  await w.findAll('button[aria-label$="Aiman (demo)"]')[0]!.trigger('click');
+  await click(w, 'end');
+  await w.find('[data-testid="next-trip-form"]').trigger('submit');
+  await flushPromises();
+  await w.find('[data-testid="cancel-confirm"]').trigger('submit');
+  await flushPromises();
+  seen.push(pageText(w));
+  await click(w, 'tab-parent');
+  seen.push(pageText(w));
+  await click(w, 'tab-driver');
+  await w.find('[data-testid="next-trip-form"]').trigger('submit');
+  await flushPromises();
+  seen.push(pageText(w));
   await click(w, 'tab-setup');
   await click(w, 'remove-route');
   seen.push(pageText(w));
@@ -159,7 +175,7 @@ describe('App: languages', () => {
     setLocale(l);
     const w = await mountApp();
     const screens = await tour(w);
-    expect(screens).toHaveLength(9);
+    expect(screens).toHaveLength(12);
     screens.forEach((text, i) => {
       const hit = text.match(ENGLISH);
       expect(

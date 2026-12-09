@@ -9,6 +9,7 @@ import {
   type RosterEntry,
   type Trip
 } from '../domain';
+import { errorText, hhmm, t, type MessageKey } from '../i18n';
 
 const props = defineProps<{
   trip: Trip;
@@ -26,42 +27,28 @@ watch(
   }
 );
 
-const message = ref('');
+/** Kept as a function so it follows a language switch. */
+const message = shallowRef<(() => string) | null>(null);
+const messageText = computed(() => message.value?.() ?? '');
 const messageKind = ref<'error' | 'info'>('info');
 
 const clock = () => (props.now ? props.now() : new Date().toISOString());
 const states = computed(() => childStates(trip.value));
 const cutoff = computed(() => tripCutoff(trip.value));
 
-function hhmm(instant: string): string {
-  // Instants are shown in Malaysia time.
-  return new Date(instant).toLocaleTimeString('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Kuala_Lumpur'
-  });
-}
-
 const cutoffText = computed(() => {
   const c = cutoff.value;
-  if (!c)
-    return 'No scheduled departure: a "not riding" notice changes the list until the trip ends.';
-  return `Departs ${hhmm(c.departureAt)} · parents' cut-off ${hhmm(c.cutoffAt)} (${c.cutoffMinutes} min before departure).`;
+  if (!c) return t('parent.no_departure');
+  return t('parent.cutoff', {
+    departure: hhmm(c.departureAt),
+    cutoff: hhmm(c.cutoffAt),
+    minutes: c.cutoffMinutes
+  });
 });
 
-const STATUS_LABEL: Record<Trip['status'], string> = {
-  planned: 'Not started',
-  running: 'On the way',
-  ended: 'Ended'
-};
-
-const STATE_LABEL: Record<ChildState, string> = {
-  expected: 'Expected',
-  boarded: 'Boarded the van',
-  dropped_off: 'Dropped off',
-  absent: 'Absent',
-  not_riding: 'Not riding (told by parent)'
-};
+function stateLabel(s: ChildState): string {
+  return t(`parent.state.${s}` as MessageKey);
+}
 
 function stopName(e: RosterEntry): string {
   return props.stopNames?.[e.stopId] ?? e.stopId;
@@ -76,19 +63,20 @@ function onNotRiding(childId: string) {
   const r = parentNotRiding(trip.value, childId, clock());
   const outcome = r.ok ? r.value.outcome : null;
   if (!r.ok) {
-    message.value = r.error.message;
+    const error = r.error;
+    message.value = () => errorText(error);
     messageKind.value = 'error';
     return;
   }
   messageKind.value = 'info';
-  const name = entry?.name ?? 'This child';
-  if (outcome === 'applied') {
-    message.value = `${name}: noted. The driver will see "Not riding".`;
-  } else if (outcome === 'late_notice') {
-    message.value = `${name}: the cut-off has passed, so this was sent to the driver as a notice. Please tell the driver directly too.`;
-  } else {
-    message.value = `${name} is already marked as not riding.`;
-  }
+  const childName = entry?.name;
+  const key: MessageKey =
+    outcome === 'applied'
+      ? 'parent.applied'
+      : outcome === 'late_notice'
+        ? 'parent.late'
+        : 'parent.already';
+  message.value = () => t(key, { name: childName ?? t('parent.this_child') });
   if (r.value.trip !== trip.value) {
     trip.value = r.value.trip;
     emit('change', r.value.trip);
@@ -99,27 +87,27 @@ function onNotRiding(childId: string) {
 <template>
   <section class="parent" aria-labelledby="parent-title">
     <header>
-      <h1 id="parent-title">Parent · {{ trip.routeName }}</h1>
+      <h1 id="parent-title">{{ t('parent.title', { route: trip.routeName }) }}</h1>
       <p class="muted">
         {{ trip.date }} ·
         <span class="pill" :data-status="trip.status" data-testid="parent-trip-status">{{
-          STATUS_LABEL[trip.status]
+          t(`parent.status.${trip.status}`)
         }}</span>
       </p>
       <p class="muted" data-testid="cutoff-info">{{ cutoffText }}</p>
     </header>
 
     <p
-      v-if="message"
+      v-if="messageText"
       class="message"
       :class="{ 'message--error': messageKind === 'error' }"
       :role="messageKind === 'error' ? 'alert' : 'status'"
       data-testid="parent-message"
     >
-      {{ message }}
+      {{ messageText }}
     </p>
 
-    <ul class="children" aria-label="Children on this trip">
+    <ul class="children" :aria-label="t('parent.children')">
       <li
         v-for="c in trip.roster"
         :key="c.childId"
@@ -130,20 +118,20 @@ function onNotRiding(childId: string) {
           <span class="child__name">{{ c.name }}</span>
           <span class="muted">{{ stopName(c) }}</span>
           <span class="child__state" data-testid="parent-child-state">{{
-            STATE_LABEL[states.get(c.childId) ?? 'expected']
+            stateLabel(states.get(c.childId) ?? 'expected')
           }}</span>
           <span v-if="latestNotice(c.childId)" class="late" data-testid="late-notice">
-            Late notice sent to the driver at {{ hhmm(latestNotice(c.childId)!.at) }}
+            {{ t('parent.late_sent', { time: hhmm(latestNotice(c.childId)!.at) }) }}
           </span>
         </div>
         <button
           v-if="trip.status !== 'ended'"
           type="button"
           class="btn"
-          :aria-label="`Not riding today: ${c.name}`"
+          :aria-label="t('parent.not_riding_label', { name: c.name })"
           @click="onNotRiding(c.childId)"
         >
-          Not riding today
+          {{ t('parent.not_riding') }}
         </button>
       </li>
     </ul>

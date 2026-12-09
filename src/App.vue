@@ -6,6 +6,17 @@ import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { demoSetup, demoTrip } from './demo/demoData';
 import { createBrowserStore, Persistence } from './storage';
 import { planTrip, type Setup, type Trip } from './domain';
+import {
+  applyDocumentLocale,
+  HTML_LANG,
+  locale,
+  LOCALE_NAME,
+  LOCALE_SHORT,
+  LOCALES,
+  setLocale,
+  storageText,
+  t
+} from './i18n';
 
 type View = 'driver' | 'parent' | 'setup';
 
@@ -16,7 +27,11 @@ const loaded = ref(false);
 const view = ref<View>('driver');
 const setup = shallowRef<Setup>(demoSetup());
 const trip = shallowRef<Trip>(demoTrip());
-const notice = ref('');
+/** The notice is kept as a function so it is shown in the language chosen later. */
+const notice = shallowRef<(() => string) | null>(null);
+const noticeText = computed(() => notice.value?.() ?? '');
+
+applyDocumentLocale();
 
 onMounted(async () => {
   const { result, canOverwrite } = await persistence.load();
@@ -24,11 +39,13 @@ onMounted(async () => {
     trip.value = result.snapshot.trip;
     setup.value = result.snapshot.setup;
   } else if (result.status === 'recovered') {
-    notice.value = canOverwrite
-      ? `${result.message} A copy was kept aside and the demo data was loaded.`
-      : `${result.message} Changes in this session will not be saved.`;
+    const r = result;
+    notice.value = () =>
+      t(canOverwrite ? 'app.recovered_kept' : 'app.recovered_not_saved', {
+        message: storageText(r.key, r.params)
+      });
   } else if (!persistent) {
-    notice.value = 'This browser does not allow saving on the device; changes reset on reload.';
+    notice.value = () => t('app.not_persistent');
   }
   loaded.value = true;
 });
@@ -48,7 +65,7 @@ async function save() {
   dirty = true;
   const saved = await persistence.save({ setup: setup.value, trip: trip.value });
   if (!saved && persistence.canSave) {
-    notice.value = 'The latest change could not be saved on this device.';
+    notice.value = () => t('app.save_failed');
   }
 }
 
@@ -96,8 +113,27 @@ async function onSetupChange(next: Setup) {
 
 <template>
   <main>
-    <p class="brand">jemput <small>· school van roll call · synthetic demo data</small></p>
-    <nav class="tabs" aria-label="Screens">
+    <div class="top">
+      <p class="brand">
+        jemput <small>· {{ t('app.tagline') }}</small>
+      </p>
+      <div class="langs" role="group" :aria-label="t('app.language')" data-testid="language">
+        <button
+          v-for="l in LOCALES"
+          :key="l"
+          type="button"
+          class="lang"
+          :lang="HTML_LANG[l]"
+          :aria-pressed="locale === l"
+          :aria-label="`${LOCALE_SHORT[l]} (${LOCALE_NAME[l]})`"
+          :data-testid="`lang-${l}`"
+          @click="setLocale(l)"
+        >
+          {{ LOCALE_SHORT[l] }}
+        </button>
+      </div>
+    </div>
+    <nav class="tabs" :aria-label="t('app.screens')">
       <button
         type="button"
         class="tab"
@@ -105,7 +141,7 @@ async function onSetupChange(next: Setup) {
         data-testid="tab-driver"
         @click="view = 'driver'"
       >
-        Driver
+        {{ t('tab.driver') }}
       </button>
       <button
         type="button"
@@ -114,7 +150,7 @@ async function onSetupChange(next: Setup) {
         data-testid="tab-parent"
         @click="view = 'parent'"
       >
-        Parent
+        {{ t('tab.parent') }}
       </button>
       <button
         type="button"
@@ -123,10 +159,12 @@ async function onSetupChange(next: Setup) {
         data-testid="tab-setup"
         @click="view = 'setup'"
       >
-        Operator setup
+        {{ t('tab.setup') }}
       </button>
     </nav>
-    <p v-if="notice" class="notice" role="status" data-testid="storage-notice">{{ notice }}</p>
+    <p v-if="noticeText" class="notice" role="status" data-testid="storage-notice">
+      {{ noticeText }}
+    </p>
     <template v-if="loaded">
       <DriverTrip
         v-if="view === 'driver'"
@@ -143,19 +181,53 @@ async function onSetupChange(next: Setup) {
       />
       <OperatorSetup v-else :setup="setup" @change="onSetupChange" />
     </template>
-    <p v-else role="status" data-testid="loading">Loading saved data…</p>
+    <p v-else role="status" data-testid="loading">{{ t('app.loading') }}</p>
   </main>
 </template>
 
 <style scoped>
-.brand {
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
   margin: 0 0 0.75rem;
+}
+.brand {
+  margin: 0;
+  min-width: 0;
   font-weight: 700;
   color: #0f766e;
 }
 .brand small {
   font-weight: 400;
   color: #4b5563;
+}
+.langs {
+  display: flex;
+  gap: 0.25rem;
+}
+.lang {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 0.6rem;
+  border-radius: 0.5rem;
+  border: 1px solid #6b7280;
+  background: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lang[aria-pressed='true'] {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #fff;
+}
+.lang:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
 }
 .tabs {
   display: flex;

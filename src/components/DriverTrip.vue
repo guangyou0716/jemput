@@ -16,6 +16,8 @@ import {
   type RosterEntry,
   type Trip
 } from '../domain';
+import { errorText, hhmm, joinNames, t, type MessageKey } from '../i18n';
+
 const props = defineProps<{
   initialTrip: Trip;
   stopNames?: Record<string, string>;
@@ -31,10 +33,13 @@ function stopName(stopId: string): string {
 }
 
 const trip = shallowRef<Trip>(props.initialTrip);
-const message = ref('');
+/** Messages are kept as functions so they follow a language switch. */
+const message = shallowRef<(() => string) | null>(null);
+const messageText = computed(() => message.value?.() ?? '');
 const messageKind = ref<'error' | 'info'>('info');
 /** Screen-reader announcement for a refused "End trip" (the visible text is in the panel). */
-const announced = ref('');
+const announced = shallowRef<(() => string) | null>(null);
+const announcedText = computed(() => announced.value?.() ?? '');
 
 const clock = () => (props.now ? props.now() : new Date().toISOString());
 
@@ -51,14 +56,6 @@ const lateNotices = computed(() =>
     })
     .filter((x): x is { childId: string; name: string; at: string } => x !== null)
 );
-
-function hhmm(instant: string): string {
-  return new Date(instant).toLocaleTimeString('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Kuala_Lumpur'
-  });
-}
 
 const unmarked = computed(() =>
   trip.value.roster.filter((r) => states.value.get(r.childId) === 'expected')
@@ -77,38 +74,36 @@ const groups = computed(() => {
   return out;
 });
 
-const STATE_LABEL: Record<ChildState, string> = {
-  expected: 'Expected',
-  boarded: 'On board',
-  dropped_off: 'Dropped off',
-  absent: 'Absent',
-  not_riding: 'Not riding (parent)'
-};
+function stateLabel(s: ChildState): string {
+  return t(`state.${s}` as MessageKey);
+}
 
 function stateOf(childId: string): ChildState {
   return states.value.get(childId) ?? 'expected';
 }
 
-function apply(r: Result<Trip>, success = '') {
+function apply(r: Result<Trip>, success: MessageKey | null = null) {
   if (r.ok) {
     trip.value = r.value;
     emit('change', r.value);
-    message.value = success;
+    message.value = success ? () => t(success) : null;
     messageKind.value = 'info';
-    announced.value = '';
+    announced.value = null;
   } else if (r.error.code === 'children_on_board') {
     // The red "Still on board" panel already lists them; announce the refusal without repeating it.
-    message.value = '';
-    announced.value = r.error.message;
+    const error = r.error;
+    message.value = null;
+    announced.value = () => errorText(error);
   } else {
-    message.value = r.error.message;
+    const error = r.error;
+    message.value = () => errorText(error);
     messageKind.value = 'error';
-    announced.value = '';
+    announced.value = null;
   }
 }
 
 function onStart() {
-  apply(startTrip(trip.value, clock()), 'Trip started.');
+  apply(startTrip(trip.value, clock()), 'driver.started');
 }
 function markBoarded(id: string) {
   apply(board(trip.value, id, clock()));
@@ -129,8 +124,8 @@ function onReset() {
   const fresh = props.resetTrip ?? props.initialTrip;
   trip.value = fresh;
   emit('change', fresh);
-  message.value = '';
-  announced.value = '';
+  message.value = null;
+  announced.value = null;
 }
 </script>
 
@@ -143,36 +138,32 @@ function onReset() {
       <p class="trip__meta">
         {{ trip.date }} ·
         <span class="pill" :data-status="trip.status" data-testid="trip-status">{{
-          trip.status === 'planned'
-            ? 'Not started'
-            : trip.status === 'running'
-              ? 'Running'
-              : 'Ended'
+          t(`status.${trip.status}`)
         }}</span>
       </p>
     </header>
 
-    <dl class="counts" aria-label="Roll-call summary">
+    <dl class="counts" :aria-label="t('driver.summary')">
       <div>
-        <dt>On board</dt>
+        <dt>{{ t('driver.count_boarded') }}</dt>
         <dd data-testid="count-boarded">
           {{ summary.boarded }}
         </dd>
       </div>
       <div>
-        <dt>Dropped<br />off</dt>
+        <dt>{{ t('driver.count_dropped') }}</dt>
         <dd data-testid="count-dropped">
           {{ summary.droppedOff }}
         </dd>
       </div>
       <div>
-        <dt>Absent</dt>
+        <dt>{{ t('driver.count_absent') }}</dt>
         <dd data-testid="count-absent">
           {{ summary.absent }}
         </dd>
       </div>
       <div>
-        <dt>Not riding</dt>
+        <dt>{{ t('driver.count_not_riding') }}</dt>
         <dd data-testid="count-not-riding">
           {{ summary.notRiding }}
         </dd>
@@ -181,16 +172,15 @@ function onReset() {
 
     <div v-if="trip.status === 'planned'" class="start">
       <button type="button" class="btn btn--primary btn--big" data-testid="start" @click="onStart">
-        Start trip
+        {{ t('driver.start') }}
       </button>
     </div>
 
     <div v-if="lateNotices.length" class="late-notices" data-testid="late-notices">
-      <strong>Parent notice after the cut-off:</strong>
+      <strong>{{ t('driver.late_title') }}</strong>
       <ul>
         <li v-for="n in lateNotices" :key="n.childId">
-          {{ n.name }}: parent says not riding today (sent {{ hhmm(n.at) }}). The list was not
-          changed; check at the stop.
+          {{ t('driver.late_item', { name: n.name, time: hhmm(n.at) }) }}
         </li>
       </ul>
     </div>
@@ -210,7 +200,7 @@ function onReset() {
             <div class="child__info">
               <span class="child__name">{{ c.name }}</span>
               <span class="child__state" :data-state="stateOf(c.childId)">{{
-                STATE_LABEL[stateOf(c.childId)]
+                stateLabel(stateOf(c.childId))
               }}</span>
             </div>
             <div v-if="trip.status === 'running'" class="child__actions">
@@ -218,37 +208,37 @@ function onReset() {
                 v-if="['expected', 'absent', 'not_riding'].includes(stateOf(c.childId))"
                 type="button"
                 class="btn btn--primary"
-                :aria-label="`Boarded: ${c.name}`"
+                :aria-label="t('driver.boarded_label', { name: c.name })"
                 @click="markBoarded(c.childId)"
               >
-                Boarded
+                {{ t('driver.boarded') }}
               </button>
               <button
                 v-if="stateOf(c.childId) === 'expected'"
                 type="button"
                 class="btn"
-                :aria-label="`Absent: ${c.name}`"
+                :aria-label="t('driver.absent_label', { name: c.name })"
                 @click="onAbsent(c.childId)"
               >
-                Absent
+                {{ t('driver.absent') }}
               </button>
               <button
                 v-if="stateOf(c.childId) === 'boarded'"
                 type="button"
                 class="btn btn--primary"
-                :aria-label="`Dropped off: ${c.name}`"
+                :aria-label="t('driver.dropped_label', { name: c.name })"
                 @click="onDropOff(c.childId)"
               >
-                Dropped off
+                {{ t('driver.dropped') }}
               </button>
               <button
                 v-if="stateOf(c.childId) !== 'expected'"
                 type="button"
                 class="btn btn--quiet"
-                :aria-label="`Undo last change: ${c.name}`"
+                :aria-label="t('driver.undo_label', { name: c.name })"
                 @click="onUndo(c.childId)"
               >
-                Undo
+                {{ t('driver.undo') }}
               </button>
             </div>
           </li>
@@ -257,21 +247,21 @@ function onReset() {
     </ol>
 
     <p
-      v-if="message"
+      v-if="messageText"
       class="message"
       :class="{ 'message--error': messageKind === 'error' }"
       :role="messageKind === 'error' ? 'alert' : 'status'"
       data-testid="message"
     >
-      {{ message }}
+      {{ messageText }}
     </p>
 
-    <p class="visually-hidden" role="alert" data-testid="sr-announce">{{ announced }}</p>
+    <p class="visually-hidden" role="alert" data-testid="sr-announce">{{ announcedText }}</p>
 
     <footer v-if="trip.status === 'running'" class="end" aria-labelledby="end-title">
-      <h2 id="end-title" class="visually-hidden">End of trip</h2>
+      <h2 id="end-title" class="visually-hidden">{{ t('driver.end_title') }}</h2>
       <div v-if="onBoardList.length" class="end__blocked" data-testid="on-board-warning">
-        <strong>Cannot end the trip yet.</strong> Still on board:
+        <strong>{{ t('driver.cannot_end') }}</strong> {{ t('driver.still_on_board') }}
         <ul>
           <li v-for="c in onBoardList" :key="c.childId">
             {{ c.name }}
@@ -279,8 +269,7 @@ function onReset() {
         </ul>
       </div>
       <p v-else-if="unmarked.length" class="end__note" data-testid="unmarked-note">
-        Not marked yet: {{ unmarked.map((c) => c.name).join(', ') }}. Ending is allowed because
-        nobody is recorded on board.
+        {{ t('driver.unmarked', { names: joinNames(unmarked.map((c) => c.name)) }) }}
       </p>
       <button
         type="button"
@@ -290,17 +279,19 @@ function onReset() {
         aria-describedby="end-help"
         @click="onEnd"
       >
-        End trip
+        {{ t('driver.end') }}
       </button>
       <p id="end-help" class="visually-hidden">
-        A trip can only end when no child is still marked on board.
+        {{ t('driver.end_help') }}
       </p>
     </footer>
 
     <footer v-else-if="trip.status === 'ended'" class="end end--done" data-testid="ended">
-      <p><strong>Trip ended.</strong> No child is recorded as still on board.</p>
+      <p>
+        <strong>{{ t('driver.ended') }}</strong> {{ t('driver.ended_detail') }}
+      </p>
       <button type="button" class="btn" data-testid="reset" @click="onReset">
-        Reset demo trip
+        {{ t('driver.reset') }}
       </button>
     </footer>
   </section>
@@ -342,6 +333,9 @@ function onReset() {
   margin: 0;
 }
 .counts div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 0.5rem;
@@ -351,6 +345,7 @@ function onReset() {
 .counts dt {
   font-size: 0.75rem;
   color: #4b5563;
+  overflow-wrap: anywhere;
 }
 .counts dd {
   margin: 0;

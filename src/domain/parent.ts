@@ -87,19 +87,32 @@ export function parentNotRiding(
   at: string
 ): Result<ParentNoticeResult> {
   if (!isInstant(at)) {
-    return err('invalid_time', `Time must be an ISO 8601 instant with a zone, got "${at}".`);
+    return err(
+      'invalid_time',
+      `Time must be an ISO 8601 instant with a zone, got "${at}".`,
+      'time_invalid',
+      {
+        at
+      }
+    );
   }
   const entry = trip.roster.find((r) => r.childId === childId);
-  if (!entry) return err('unknown_child', 'This child is not on this trip.');
+  if (!entry) return err('unknown_child', 'This child is not on this trip.', 'child_not_on_trip');
   if (trip.status === 'ended') {
-    return err('trip_not_running', 'This trip has ended; it can no longer receive notices.');
+    return err(
+      'trip_not_running',
+      'This trip has ended; it can no longer receive notices.',
+      'trip_ended_no_notices'
+    );
   }
   const state = childState(trip, childId);
   if (state === 'not_riding') return ok({ trip, outcome: 'already_not_riding' });
   if (state === 'boarded' || state === 'dropped_off') {
     return err(
       'invalid_transition',
-      `${entry.name} is already ${state === 'boarded' ? 'on board' : 'dropped off'}.`
+      `${entry.name} is already ${state === 'boarded' ? 'on board' : 'dropped off'}.`,
+      state === 'boarded' ? 'already_boarded' : 'already_dropped_off',
+      { name: entry.name }
     );
   }
   const cutoff = tripCutoff(trip);

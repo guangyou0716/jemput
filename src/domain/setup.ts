@@ -24,18 +24,28 @@ function key(name: string): string {
   return clean(name).toLocaleLowerCase('en');
 }
 
-function checkName(name: string, what: string, code: DomainErrorCode): Result<string> {
+type NameField = 'route' | 'stop' | 'child';
+const FIELD_LABEL: Record<NameField, string> = {
+  route: 'Route name',
+  stop: 'Stop name',
+  child: 'Child name'
+};
+
+function checkName(name: string, field: NameField, code: DomainErrorCode): Result<string> {
+  const what = FIELD_LABEL[field];
   const cleaned = clean(name);
-  if (cleaned === '') return err(code, `${what} is required.`);
+  if (cleaned === '') return err(code, `${what} is required.`, `${field}_name_required`);
   if (cleaned.length > NAME_MAX) {
-    return err(code, `${what} must be ${NAME_MAX} characters or fewer.`);
+    return err(code, `${what} must be ${NAME_MAX} characters or fewer.`, `${field}_name_too_long`, {
+      max: NAME_MAX
+    });
   }
   return ok(cleaned);
 }
 
 function findRoute(setup: Setup, routeId: string): Result<Route> {
   const route = setup.routes.find((r) => r.id === routeId);
-  return route ? ok(route) : err('not_found', 'This route no longer exists.');
+  return route ? ok(route) : err('not_found', 'This route no longer exists.', 'route_gone');
 }
 
 function replaceRoute(setup: Setup, route: Route): Setup {
@@ -50,17 +60,20 @@ export interface NewRouteInput {
 
 /** Adds a route with no stops yet (stops are added afterwards, in driving order). */
 export function addRoute(setup: Setup, input: NewRouteInput): Result<Setup> {
-  if (input.id.trim() === '') return err('invalid_route', 'Route id is required.');
+  if (input.id.trim() === '')
+    return err('invalid_route', 'Route id is required.', 'route_id_required');
   if (setup.routes.some((r) => r.id === input.id)) {
-    return err('duplicate', 'A route with this id already exists.');
+    return err('duplicate', 'A route with this id already exists.', 'route_id_exists');
   }
-  const name = checkName(input.name, 'Route name', 'invalid_route');
+  const name = checkName(input.name, 'route', 'invalid_route');
   if (!name.ok) return name;
   if (!DIRECTIONS.includes(input.direction)) {
-    return err('invalid_route', 'Choose a direction: to school or to home.');
+    return err('invalid_route', 'Choose a direction: to school or to home.', 'choose_direction');
   }
   if (setup.routes.some((r) => key(r.name) === key(name.value))) {
-    return err('duplicate', `A route named "${name.value}" already exists.`);
+    return err('duplicate', `A route named "${name.value}" already exists.`, 'route_name_exists', {
+      name: name.value
+    });
   }
   const route: Route = { id: input.id, name: name.value, direction: input.direction, stops: [] };
   return ok({ ...setup, routes: [...setup.routes, route] });
@@ -73,13 +86,15 @@ export function updateRoute(
 ): Result<Setup> {
   const found = findRoute(setup, routeId);
   if (!found.ok) return found;
-  const name = checkName(changes.name, 'Route name', 'invalid_route');
+  const name = checkName(changes.name, 'route', 'invalid_route');
   if (!name.ok) return name;
   if (!DIRECTIONS.includes(changes.direction)) {
-    return err('invalid_route', 'Choose a direction: to school or to home.');
+    return err('invalid_route', 'Choose a direction: to school or to home.', 'choose_direction');
   }
   if (setup.routes.some((r) => r.id !== routeId && key(r.name) === key(name.value))) {
-    return err('duplicate', `A route named "${name.value}" already exists.`);
+    return err('duplicate', `A route named "${name.value}" already exists.`, 'route_name_exists', {
+      name: name.value
+    });
   }
   return ok(
     replaceRoute(setup, { ...found.value, name: name.value, direction: changes.direction })
@@ -105,12 +120,14 @@ export function setRouteSchedule(
   if (!found.ok) return found;
   const departure = input.departureTime === null ? '' : input.departureTime.trim();
   if (departure !== '' && !isClockTime(departure)) {
-    return err('invalid_time', 'Departure time must be a 24-hour time HH:MM.');
+    return err('invalid_time', 'Departure time must be a 24-hour time HH:MM.', 'departure_invalid');
   }
   if (!isCutoffMinutes(input.cutoffMinutes)) {
     return err(
       'invalid_time',
-      `The cut-off must be a whole number of minutes from 0 to ${MAX_CUTOFF_MINUTES}.`
+      `The cut-off must be a whole number of minutes from 0 to ${MAX_CUTOFF_MINUTES}.`,
+      'cutoff_invalid',
+      { max: MAX_CUTOFF_MINUTES }
     );
   }
   const route: Route = {
@@ -132,7 +149,9 @@ export function removeRoute(setup: Setup, routeId: string): Result<Setup> {
   if (assigned.length > 0) {
     return err(
       'in_use',
-      `${found.value.name} still has ${assigned.length} ${assigned.length === 1 ? 'child' : 'children'}. Move or remove them first.`
+      `${found.value.name} still has ${assigned.length} ${assigned.length === 1 ? 'child' : 'children'}. Move or remove them first.`,
+      'route_has_children',
+      { route: found.value.name, n: assigned.length }
     );
   }
   return ok({ ...setup, routes: setup.routes.filter((r) => r.id !== routeId) });
@@ -145,14 +164,23 @@ export function addStop(
 ): Result<Setup> {
   const found = findRoute(setup, routeId);
   if (!found.ok) return found;
-  if (stop.id.trim() === '') return err('invalid_route', 'Stop id is required.');
+  if (stop.id.trim() === '')
+    return err('invalid_route', 'Stop id is required.', 'stop_id_required');
   if (setup.routes.some((r) => r.stops.some((s) => s.id === stop.id))) {
-    return err('duplicate', 'A stop with this id already exists.');
+    return err('duplicate', 'A stop with this id already exists.', 'stop_id_exists');
   }
-  const name = checkName(stop.name, 'Stop name', 'invalid_route');
+  const name = checkName(stop.name, 'stop', 'invalid_route');
   if (!name.ok) return name;
   if (found.value.stops.some((s) => key(s.name) === key(name.value))) {
-    return err('duplicate', `"${name.value}" is already a stop on ${found.value.name}.`);
+    return err(
+      'duplicate',
+      `"${name.value}" is already a stop on ${found.value.name}.`,
+      'stop_name_exists',
+      {
+        name: name.value,
+        route: found.value.name
+      }
+    );
   }
   const stops: Stop[] = [...found.value.stops, { id: stop.id, name: name.value }];
   return ok(replaceRoute(setup, { ...found.value, stops }));
@@ -167,12 +195,20 @@ export function renameStop(
   const found = findRoute(setup, routeId);
   if (!found.ok) return found;
   if (!found.value.stops.some((s) => s.id === stopId)) {
-    return err('not_found', 'This stop is no longer on the route.');
+    return err('not_found', 'This stop is no longer on the route.', 'stop_gone');
   }
-  const name = checkName(newName, 'Stop name', 'invalid_route');
+  const name = checkName(newName, 'stop', 'invalid_route');
   if (!name.ok) return name;
   if (found.value.stops.some((s) => s.id !== stopId && key(s.name) === key(name.value))) {
-    return err('duplicate', `"${name.value}" is already a stop on ${found.value.name}.`);
+    return err(
+      'duplicate',
+      `"${name.value}" is already a stop on ${found.value.name}.`,
+      'stop_name_exists',
+      {
+        name: name.value,
+        route: found.value.name
+      }
+    );
   }
   const stops = found.value.stops.map((s) => (s.id === stopId ? { ...s, name: name.value } : s));
   return ok(replaceRoute(setup, { ...found.value, stops }));
@@ -189,12 +225,13 @@ export function moveStop(
   if (!found.ok) return found;
   const stops = [...found.value.stops];
   const index = stops.findIndex((s) => s.id === stopId);
-  if (index < 0) return err('not_found', 'This stop is no longer on the route.');
+  if (index < 0) return err('not_found', 'This stop is no longer on the route.', 'stop_gone');
   const target = direction === 'up' ? index - 1 : index + 1;
   if (target < 0 || target >= stops.length) {
     return err(
       'invalid_move',
-      direction === 'up' ? 'This stop is already first.' : 'This stop is already last.'
+      direction === 'up' ? 'This stop is already first.' : 'This stop is already last.',
+      direction === 'up' ? 'stop_already_first' : 'stop_already_last'
     );
   }
   const a = stops[index] as Stop;
@@ -208,12 +245,14 @@ export function removeStop(setup: Setup, routeId: string, stopId: string): Resul
   const found = findRoute(setup, routeId);
   if (!found.ok) return found;
   const stop = found.value.stops.find((s) => s.id === stopId);
-  if (!stop) return err('not_found', 'This stop is no longer on the route.');
+  if (!stop) return err('not_found', 'This stop is no longer on the route.', 'stop_gone');
   const assigned = setup.children.filter((c) => c.routeId === routeId && c.stopId === stopId);
   if (assigned.length > 0) {
     return err(
       'in_use',
-      `${stop.name} still has ${assigned.length} ${assigned.length === 1 ? 'child' : 'children'} assigned. Move them to another stop first.`
+      `${stop.name} still has ${assigned.length} ${assigned.length === 1 ? 'child' : 'children'} assigned. Move them to another stop first.`,
+      'stop_has_children',
+      { stop: stop.name, n: assigned.length }
     );
   }
   const stops = found.value.stops.filter((s) => s.id !== stopId);
@@ -227,21 +266,30 @@ export interface ChildInput {
 }
 
 function checkChildPlacement(setup: Setup, input: ChildInput): Result<string> {
-  const name = checkName(input.name, 'Child name', 'invalid_child');
+  const name = checkName(input.name, 'child', 'invalid_child');
   if (!name.ok) return name;
   const route = setup.routes.find((r) => r.id === input.routeId);
-  if (!route) return err('invalid_child', 'Choose a route for this child.');
+  if (!route)
+    return err('invalid_child', 'Choose a route for this child.', 'choose_route_for_child');
   if (!route.stops.some((s) => s.id === input.stopId)) {
-    return err('invalid_child', `Choose a stop on ${route.name} for this child.`);
+    return err(
+      'invalid_child',
+      `Choose a stop on ${route.name} for this child.`,
+      'choose_stop_for_child',
+      {
+        route: route.name
+      }
+    );
   }
   return name;
 }
 
 /** Adds an active child on a route at one of the route's stops. */
 export function addChild(setup: Setup, input: ChildInput & { readonly id: string }): Result<Setup> {
-  if (input.id.trim() === '') return err('invalid_child', 'Child id is required.');
+  if (input.id.trim() === '')
+    return err('invalid_child', 'Child id is required.', 'child_id_required');
   if (setup.children.some((c) => c.id === input.id)) {
-    return err('duplicate', 'A child with this id already exists.');
+    return err('duplicate', 'A child with this id already exists.', 'child_id_exists');
   }
   const name = checkChildPlacement(setup, input);
   if (!name.ok) return name;
@@ -258,7 +306,7 @@ export function addChild(setup: Setup, input: ChildInput & { readonly id: string
 /** Changes a child's name, route and/or stop. */
 export function updateChild(setup: Setup, childId: string, input: ChildInput): Result<Setup> {
   const child = setup.children.find((c) => c.id === childId);
-  if (!child) return err('not_found', 'This child no longer exists.');
+  if (!child) return err('not_found', 'This child no longer exists.', 'child_gone');
   const name = checkChildPlacement(setup, input);
   if (!name.ok) return name;
   const updated: Child = {
@@ -276,7 +324,7 @@ export function updateChild(setup: Setup, childId: string, input: ChildInput): R
 /** Inactive children stay in the setup but are not put on new trips. */
 export function setChildActive(setup: Setup, childId: string, active: boolean): Result<Setup> {
   const child = setup.children.find((c) => c.id === childId);
-  if (!child) return err('not_found', 'This child no longer exists.');
+  if (!child) return err('not_found', 'This child no longer exists.', 'child_gone');
   return ok({
     ...setup,
     children: setup.children.map((c) => (c.id === childId ? { ...c, active } : c))
